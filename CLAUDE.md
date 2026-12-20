@@ -1,0 +1,190 @@
+# MCPUI
+
+A macOS menu-bar app, written in Rust, that lets a local Claude Code agent
+control this Mac (screen, mouse, keyboard) over MCP. **You decide when control
+is on:** the menu has Run and Stop, the app always starts in Stop, and Quit
+ends all control.
+
+Inspiration: [DeskDive](https://github.com/lymvista/DeskDive) (Rust, stdio
+MCP, HUD, safety gating). MCPUI is much smaller: no inference router and no
+HUD, just a menu-bar switch in front of a small MCP tool set.
+
+Status: **architecture agreed in the interview (2026-12-20); not built yet.**
+Do not start building until the owner has confirmed this file.
+
+## Decisions (from the owner interview)
+
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Client | **Claude Code on the same Mac.** Claude Desktop and remote agents are out of scope. |
+| 2 | Transport | **MCP Streamable HTTP on `127.0.0.1` only** (never `0.0.0.0`/`::`), with a bearer token. |
+| 3 | Token | **Persistent, stored in the macOS Keychain.** The menu has "Copy Claude Code setup command" and "Reset token". |
+| 4 | Tools | Screenshot, mouse, keyboard **and** extras (displays, apps/windows, open, clipboard). |
+| 5 | Safety | Global stop hotkey, a menu-bar icon that shows when control is active, auto-stop on idle, and an activity log. |
+| 6 | Stop | **Stop closes the listener completely** (the port is closed). The app always launches in Stop. |
+| 7 | Packaging | **Developer ID signed + notarized DMG**, dragged into `/Applications`. |
+| 8 | Build host | **Built locally on the Mac** with a script. No CI release pipeline. |
+| 9 | Permissions | Prompt on first launch. The menu shows ✅/❌ for each permission with "Grant…" links, and **Run is disabled until both are granted**. |
+| 10 | Name | **MCPUI**, bundle id **`dk.12f.mcpui`**. |
+| 11 | Login item | Menu toggle "Launch at login", **off by default** (SMAppService). |
+| 12 | Takeover | When you use the mouse or keyboard yourself, agent input is **paused for ~3 s** and tool calls get "user is active, retry". Control stays on. |
+| 13 | Repo | GitHub **`12fdk/mcpui`** (private). Tasks go in issues, work goes on feature branches. |
+
+## Why it is one process
+
+macOS gives Accessibility and Screen Recording rights to the **signed app
+bundle that makes the calls**. If Claude Code spawned a stdio binary, macOS
+would charge the rights to the terminal app. So MCPUI.app does all the control
+itself, and Claude Code connects to it over HTTP on loopback. The grants are
+tied to the code signature, which is why it must be signed with a stable
+Developer ID (ad-hoc builds lose their grants on every rebuild).
+
+## Architecture
+
+```
+┌──────────────────────── MCPUI.app (LSUIElement, one process) ───────────────────────┐
+│                                                                                      │
+│  main thread: AppKit event loop                    background thread: tokio runtime  │
+│  ┌──────────────────────────────┐   commands      ┌──────────────────────────────┐   │
+│  │ tray (tray-icon + muda)      │ ──────────────▶ │ server controller            │   │
+│  │  ● Run / ■ Stop              │   Run / Stop    │  Run:  bind 127.0.0.1:PORT   │   │
+│  │  Permissions ✅/❌ Grant…     │                 │  Stop: cancel token →        │   │
+│  │  Copy setup command          │ ◀────────────── │        listener + sessions   │   │
+│  │  Reset token                 │  state/events   │        dropped               │   │
+│  │  Recent activity (last 10)   │                 │                              │   │
+│  │  Launch at login             │                 │ axum + rmcp (Streamable HTTP)│   │
+│  │  Quit                        │                 │  middleware: bearer token,   │   │
+│  └──────────────────────────────┘                 │  Host/Origin check           │   │
+│  global hotkey ⌃⌥⌘S → Stop                        │  tools ─▶ control::*         │   │
+│  takeover monitor (listen-only CGEventTap)        └──────────────────────────────┘   │
+│                                                                                      │
+│  shared state: Arc<AppState> { enabled: AtomicBool, last_call, user_active_until,   │
+│                                activity ring buffer, display/scale cache }           │
+└──────────────────────────────────────────────────────────────────────────────────────┘
+        ▲ http://127.0.0.1:47821/mcp  (Authorization: Bearer <token>)
+        │
+   Claude Code (same Mac)
+```
+
+### Modules (`src/`)
+
+| Module | Job |
+|---|---|
+| `main.rs` | Sets up NSApplication (accessory policy), the tray, the hotkey and the tokio thread. Starts in Stop. |
+| `tray.rs` | Builds and refreshes the menu, swaps the icon (idle = template icon, active = red), handles menu events. |
+| `server.rs` | Runs the axum + `rmcp` Streamable HTTP server on `127.0.0.1` with graceful shutdown on a `CancellationToken`. Middleware checks the bearer token (constant-time compare) and rejects any `Origin`/`Host` that is not loopback (DNS-rebinding protection). |
+| `tools.rs` | The MCP tool definitions (`rmcp` `#[tool]` macros). Each call checks `enabled` and `user_active_until`, logs to the activity log, then calls `control`. |
+| `control/screen.rs` | Captures the screen with ScreenCaptureKit (`SCScreenshotManager`, macOS 14+), downscales to ≤1568 px on the long edge, encodes PNG/JPEG. |
+| `control/input.rs` | Posts mouse and keyboard `CGEvent`s. Every event is stamped with a marker in `kCGEventSourceUserData`, so the takeover monitor can ignore our own events. |
+| `control/apps.rs` | Uses NSWorkspace / NSRunningApplication / CGWindowList to list and activate apps and windows and to open apps, files and URLs. |
+| `control/clipboard.rs` | Reads and writes NSPasteboard text (`arboard`). |
+| `permissions.rs` | `AXIsProcessTrustedWithOptions` (prompt), `CGPreflightScreenCaptureAccess` / `CGRequestScreenCaptureAccess`, and deep links into the right System Settings panes. |
+| `takeover.rs` | A listen-only CGEventTap for mouse and keyboard. An event without our marker sets `user_active_until = now + 3s`. |
+| `token.rs` | Creates a 32-byte random token (base64url) and stores and reads it in the Keychain (`security-framework`, service `dk.12f.mcpui`). |
+| `activity.rs` | An in-memory ring buffer (last 50, last 10 shown in the menu) plus an append-only log at `~/Library/Logs/MCPUI/activity.log`. Text typed by the agent is logged as its length only, never its content. |
+| `config.rs` | Port (default **47821**), idle timeout (default **15 min**), hotkey. Kept in `~/Library/Application Support/MCPUI/config.toml`, and the defaults work without the file. |
+
+### MCP tools (v1)
+
+Coordinates are in **screenshot image pixels** of the given display, as in
+Anthropic's computer-use convention. The server maps them to global points
+with the scale saved from that display's last screenshot. The model never has
+to handle Retina scale or multi-display offsets.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `list_displays` | — | id, size, scale, main? |
+| `screenshot` | `display?` (default main), `format?` png/jpeg | image + width/height + scale |
+| `cursor_position` | — | x, y, display |
+| `mouse_move` | x, y, display? | ok |
+| `mouse_click` | x, y, `button?` left/right/middle, `count?` 1/2/3, `modifiers?` | ok |
+| `mouse_drag` | from_x, from_y, to_x, to_y, display? | ok |
+| `scroll` | x, y, dx, dy | ok |
+| `type_text` | text | ok |
+| `key_press` | `keys` e.g. `"cmd+shift+t"`, `"return"` | ok |
+| `list_apps` | — | name, bundle id, pid, active? |
+| `activate_app` | name or bundle_id | ok |
+| `list_windows` | `app?` | title, app, bounds, display |
+| `open` | app name/path, file path or URL | ok |
+| `clipboard_get` / `clipboard_set` | text | text / ok |
+
+Errors are explicit: `control is stopped` (does not happen in practice, since
+Stop closes the port), `user is active, retry in Ns`,
+`permission missing: <name>`.
+
+### Lifecycle and safety
+
+- **Launch:** Stop state with the idle icon. On first launch the app asks for
+  Accessibility and Screen Recording. Run is greyed out until both are ✅.
+- **Run:** binds `127.0.0.1:<port>` (if the bind fails, the menu shows the
+  error), sets `enabled = true` and the icon turns red.
+- **Stop:** sets `enabled = false` first, so in-flight tool calls bail out
+  before posting more events. It then cancels the server, which drops the
+  listener and every MCP session, and releases any held mouse buttons and
+  modifier keys.
+- **Triggers for Stop:** the menu, the global hotkey **⌃⌥⌘S** (Carbon
+  `RegisterEventHotKey` via `global-hotkey`, which needs no permission), and
+  auto-stop after 15 min without a tool call.
+- **Quit:** does Stop, then exits. Because control lives in this process,
+  nothing is left running after it is gone.
+- **Takeover:** while you are using the mouse or keyboard (and for 3 s after),
+  input tools are refused. Screenshot and read-only tools still work.
+
+### Crates (planned)
+
+`rmcp` (official Rust MCP SDK, `transport-streamable-http-server`), `axum`,
+`tokio`, `tokio-util`, `tray-icon` + `muda`, `global-hotkey`, `objc2` +
+`objc2-app-kit`, `objc2-foundation`, `objc2-core-graphics`,
+`objc2-screen-capture-kit`, `objc2-service-management`, `security-framework`,
+`arboard`, `image`, `serde`, `toml`, `tracing`. Use the latest versions that
+are at least 2 weeks old, and pin them in `Cargo.lock`.
+
+Minimum macOS: **14 (Sonoma)**, for `SCScreenshotManager`.
+
+## Packaging (built on the owner's Mac)
+
+`scripts/make-dmg.sh` runs on the Mac and does this:
+
+1. `cargo build --release` for `aarch64-apple-darwin` and
+   `x86_64-apple-darwin`, then `lipo` them into one universal binary.
+2. Assembles `MCPUI.app` from `packaging/Info.plist` (`LSUIElement=true`,
+   `CFBundleIdentifier=dk.12f.mcpui`, `LSMinimumSystemVersion=14.0`) and the
+   icons in `packaging/`.
+3. Runs `codesign --options runtime --timestamp` with the **Developer ID
+   Application** cert from the login Keychain and `packaging/MCPUI.entitlements`
+   (hardened runtime, no sandbox; the App Store sandbox would forbid input
+   injection).
+4. Builds the DMG with `hdiutil` (app + `/Applications` link), then signs it.
+5. Runs `xcrun notarytool submit --wait` and `xcrun stapler staple`.
+   Notarization uses an App Store Connect API key from the OpenBao vault via
+   `bao-dotenv run` (the vault path is to be confirmed with the owner; never
+   put it in a file).
+
+Install: open the DMG, drag MCPUI to Applications, launch it and grant the
+two permissions. Then use "Copy Claude Code setup command", which copies:
+
+```
+claude mcp add --transport http --scope user mcpui http://127.0.0.1:47821/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+## Working in this repo
+
+- Agents on the spark (Linux, aarch64) **cannot build, sign or run** the app.
+  They can write code and run `cargo check --target aarch64-apple-darwin`
+  (after `rustup target add`) to catch type errors. Linking, running, signing
+  and permission tests happen on the owner's Mac.
+- Keep macOS FFI inside `control/`, `permissions.rs`, `takeover.rs` and
+  `token.rs`, so the MCP and server logic stays plain Rust and can be tested
+  on Linux (`cargo test` with the macOS parts behind `#[cfg(target_os = "macos")]`).
+- Never bind anything but loopback. Never log typed text or clipboard
+  contents. Never print the token except through the "copy setup command"
+  menu item.
+
+## Open items to verify on the Mac
+
+- Check that a listen-only CGEventTap works with Accessibility alone. If macOS
+  also asks for Input Monitoring, add it to the permission list and to the
+  menu.
+- Check that `rmcp`'s Streamable HTTP server shuts down cleanly with
+  `CancellationToken` and that Claude Code reconnects after Stop → Run.
