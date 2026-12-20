@@ -53,7 +53,7 @@ pub fn open_target(target: &str) -> Result<()> {
     }
 }
 
-fn get<'a>(dict: &'a NSDictionary<NSString, AnyObject>, key: &str) -> Option<Retained<AnyObject>> {
+fn get(dict: &NSDictionary<NSString, AnyObject>, key: &str) -> Option<Retained<AnyObject>> {
     dict.objectForKey(&NSString::from_str(key))
 }
 
