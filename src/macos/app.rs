@@ -327,6 +327,8 @@ impl Controller {
             "Run (grant permissions first)"
         });
         i.stop.set_enabled(running);
+        // Every 2 s tick: picks up changes made in System Settings › Login Items.
+        i.login.set_checked(login::enabled());
 
         for (p, item) in &i.perms {
             if p.granted() {
