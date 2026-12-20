@@ -27,8 +27,16 @@ impl Harness {
         state.set_enabled(true);
         let fake = Arc::new(FakeDesktop::default());
         let desktop: Arc<dyn Desktop> = fake.clone();
-        let srv = Server::start(0, TOKEN.into(), state.clone(), desktop).await.unwrap();
-        Self { srv, state, fake, http: reqwest::Client::new(), session: None }
+        let srv = Server::start(0, TOKEN.into(), state.clone(), desktop)
+            .await
+            .unwrap();
+        Self {
+            srv,
+            state,
+            fake,
+            http: reqwest::Client::new(),
+            session: None,
+        }
     }
 
     fn url(&self) -> String {
@@ -51,7 +59,11 @@ impl Harness {
 
     /// Send a JSON-RPC request and return the response message (SSE or JSON).
     async fn rpc(&mut self, id: u64, method: &str, params: Value) -> Value {
-        let resp = self.post(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})).send().await.unwrap();
+        let resp = self
+            .post(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(resp.status(), StatusCode::OK, "{method}");
         if let Some(s) = resp.headers().get("mcp-session-id") {
             self.session = Some(s.to_str().unwrap().to_string());
@@ -72,26 +84,52 @@ impl Harness {
             .rpc(1, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}))
             .await;
         assert_eq!(init["result"]["serverInfo"]["name"], "mcpui");
-        let resp = self.post(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).send().await.unwrap();
+        let resp = self
+            .post(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+            .send()
+            .await
+            .unwrap();
         assert!(resp.status().is_success());
     }
 
     async fn call(&mut self, id: u64, name: &str, args: Value) -> Value {
-        self.rpc(id, "tools/call", json!({"name": name, "arguments": args})).await["result"].clone()
+        self.rpc(id, "tools/call", json!({"name": name, "arguments": args}))
+            .await["result"]
+            .clone()
     }
 }
 
 fn text(result: &Value) -> String {
-    result["content"].as_array().unwrap().iter().filter_map(|c| c["text"].as_str()).collect::<Vec<_>>().join("\n")
+    result["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["text"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[tokio::test]
 async fn rejects_missing_token_and_browser_origins() {
     let h = Harness::new().await;
     let body = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}).to_string();
-    let no_token = h.http.post(h.url()).header("content-type", "application/json").body(body.clone()).send().await.unwrap();
+    let no_token = h
+        .http
+        .post(h.url())
+        .header("content-type", "application/json")
+        .body(body.clone())
+        .send()
+        .await
+        .unwrap();
     assert_eq!(no_token.status(), StatusCode::UNAUTHORIZED);
-    let wrong = h.http.post(h.url()).bearer_auth("nope").body(body.clone()).send().await.unwrap();
+    let wrong = h
+        .http
+        .post(h.url())
+        .bearer_auth("nope")
+        .body(body.clone())
+        .send()
+        .await
+        .unwrap();
     assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
     let origin = h
         .post(&json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}))
@@ -116,8 +154,20 @@ async fn tools_work_and_map_coordinates() {
     h.initialize().await;
 
     let list = h.rpc(2, "tools/list", json!({})).await;
-    let names: Vec<_> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
-    for n in ["screenshot", "mouse_click", "key_press", "type_text", "list_windows", "clipboard_set"] {
+    let names: Vec<_> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_string())
+        .collect();
+    for n in [
+        "screenshot",
+        "mouse_click",
+        "key_press",
+        "type_text",
+        "list_windows",
+        "clipboard_set",
+    ] {
         assert!(names.contains(&n.to_string()), "missing {n}: {names:?}");
     }
 
@@ -125,14 +175,28 @@ async fn tools_work_and_map_coordinates() {
     assert_eq!(shot["content"][0]["type"], "image");
     assert_eq!(shot["content"][0]["mimeType"], "image/jpeg");
     let meta: Value = serde_json::from_str(shot["content"][1]["text"].as_str().unwrap()).unwrap();
-    let (w, h_px) = (meta["width"].as_f64().unwrap(), meta["height"].as_f64().unwrap());
+    let (w, h_px) = (
+        meta["width"].as_f64().unwrap(),
+        meta["height"].as_f64().unwrap(),
+    );
 
     // The bottom-right corner of the screenshot is the bottom-right of the display in points.
-    let r = h.call(4, "mouse_click", json!({"x": w, "y": h_px, "count": 2, "modifiers": ["cmd"]})).await;
+    let r = h
+        .call(
+            4,
+            "mouse_click",
+            json!({"x": w, "y": h_px, "count": 2, "modifiers": ["cmd"]}),
+        )
+        .await;
     assert_eq!(text(&r), "ok");
-    assert_eq!(h.fake.calls.lock().unwrap().last().unwrap(), "click Left x2 [Cmd] 1512,982");
+    assert_eq!(
+        h.fake.calls.lock().unwrap().last().unwrap(),
+        "click Left x2 [Cmd] 1512,982"
+    );
 
-    let r = h.call(5, "mouse_click", json!({"x": w + 10.0, "y": 0})).await;
+    let r = h
+        .call(5, "mouse_click", json!({"x": w + 10.0, "y": 0}))
+        .await;
     assert_eq!(r["isError"], true);
 
     let r = h.call(6, "key_press", json!({"keys": "cmd+shift+t"})).await;
@@ -149,7 +213,13 @@ async fn tools_work_and_map_coordinates() {
 
     // Typed text is never written to the activity log.
     h.state.set_enabled(true);
-    let lines: Vec<_> = h.state.activity.recent(50).into_iter().map(|e| e.line).collect();
+    let lines: Vec<_> = h
+        .state
+        .activity
+        .recent(50)
+        .into_iter()
+        .map(|e| e.line)
+        .collect();
     assert!(lines.iter().all(|l| !l.contains("hej")), "{lines:?}");
     h.srv.stop().await;
 }
@@ -160,5 +230,8 @@ async fn stop_closes_the_port() {
     h.initialize().await;
     let addr = h.srv.addr;
     h.srv.stop().await;
-    assert!(tokio::net::TcpStream::connect(addr).await.is_err(), "port still open after stop");
+    assert!(
+        tokio::net::TcpStream::connect(addr).await.is_err(),
+        "port still open after stop"
+    );
 }

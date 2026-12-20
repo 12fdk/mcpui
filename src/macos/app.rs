@@ -8,7 +8,9 @@ use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu};
+use tray_icon::menu::{
+    CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
+};
 use tray_icon::{TrayIcon, TrayIconBuilder};
 
 use super::desktop::MacDesktop;
@@ -68,7 +70,10 @@ pub fn run() -> ! {
 
     // ⌃⌥⌘S stops control from anywhere.
     let hotkeys = GlobalHotKeyManager::new().expect("hotkey manager");
-    let stop_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META), Code::KeyS);
+    let stop_key = HotKey::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META),
+        Code::KeyS,
+    );
     if let Err(e) = hotkeys.register(stop_key) {
         tracing::error!("cannot register stop hotkey: {e}");
     }
@@ -133,7 +138,10 @@ impl Controller {
             status: item("MCPUI — Stopped", false),
             run: item("Run", false),
             stop: item("Stop   (⌃⌥⌘S)", false),
-            perms: Permission::ALL.iter().map(|&p| (p, item(p.label(), true))).collect(),
+            perms: Permission::ALL
+                .iter()
+                .map(|&p| (p, item(p.label(), true)))
+                .collect(),
             restart: item("Restart MCPUI (after granting)", false),
             copy_setup: item("Copy Claude Code setup command", true),
             reset_token: item("Reset token", true),
@@ -148,7 +156,8 @@ impl Controller {
         }
         let menu = Menu::new();
         let sep = PredefinedMenuItem::separator;
-        menu.append_items(&[&items.status, &items.run, &items.stop, &sep()]).unwrap();
+        menu.append_items(&[&items.status, &items.run, &items.stop, &sep()])
+            .unwrap();
         for (_, p) in &items.perms {
             menu.append(p).unwrap();
         }
@@ -173,7 +182,16 @@ impl Controller {
             .build()
             .expect("tray icon");
 
-        let mut c = Self { cfg, state, desktop, rt, server: None, tray, items, note: None };
+        let mut c = Self {
+            cfg,
+            state,
+            desktop,
+            rt,
+            server: None,
+            tray,
+            items,
+            note: None,
+        };
         c.refresh();
         c
     }
@@ -207,10 +225,12 @@ impl Controller {
             self.stop("menu");
         } else if id == i.copy_setup.id() {
             let cmd = self.cfg.setup_command(&keychain::token());
-            self.note = Some(match arboard::Clipboard::new().and_then(|mut c| c.set_text(cmd)) {
-                Ok(()) => "Setup command copied — paste it in a terminal".into(),
-                Err(e) => format!("Copy failed: {e}"),
-            });
+            self.note = Some(
+                match arboard::Clipboard::new().and_then(|mut c| c.set_text(cmd)) {
+                    Ok(()) => "Setup command copied — paste it in a terminal".into(),
+                    Err(e) => format!("Copy failed: {e}"),
+                },
+            );
         } else if id == i.reset_token.id() {
             keychain::reset_token();
             if self.server.is_some() {
@@ -221,7 +241,10 @@ impl Controller {
             self.note = Some("Token reset — copy the setup command again".into());
         } else if id == i.open_log.id() {
             if let Some(p) = self.state.activity.log_path() {
-                let _ = std::fs::OpenOptions::new().create(true).append(true).open(p);
+                let _ = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(p);
                 let _ = std::process::Command::new("/usr/bin/open").arg(p).spawn();
             }
         } else if id == i.login.id() {
@@ -246,7 +269,12 @@ impl Controller {
         }
         let token = keychain::token();
         let desktop: Arc<dyn Desktop> = self.desktop.clone();
-        match self.rt.block_on(Server::start(self.cfg.port, token, self.state.clone(), desktop)) {
+        match self.rt.block_on(Server::start(
+            self.cfg.port,
+            token,
+            self.state.clone(),
+            desktop,
+        )) {
             Ok(server) => {
                 self.server = Some(server);
                 self.state.set_enabled(true);
@@ -264,11 +292,15 @@ impl Controller {
     /// Stop control: refuse new input first, release held keys and buttons, then
     /// close the port and all sessions.
     fn stop(&mut self, reason: &str) {
-        let Some(server) = self.server.take() else { return };
+        let Some(server) = self.server.take() else {
+            return;
+        };
         self.state.set_enabled(false);
         self.desktop.release_all();
         self.rt.block_on(server.stop());
-        self.state.activity.record(format!("— control stopped ({reason}) —"));
+        self.state
+            .activity
+            .record(format!("— control stopped ({reason}) —"));
         self.refresh();
     }
 
@@ -288,7 +320,11 @@ impl Controller {
         });
         let _ = self.tray.set_tooltip(Some(&status));
         i.run.set_enabled(!running && perms_ok);
-        i.run.set_text(if perms_ok { "Run" } else { "Run (grant permissions first)" });
+        i.run.set_text(if perms_ok {
+            "Run"
+        } else {
+            "Run (grant permissions first)"
+        });
         i.stop.set_enabled(running);
 
         for (p, item) in &i.perms {
@@ -304,7 +340,11 @@ impl Controller {
 
         let recent = self.state.activity.recent(RECENT);
         for (n, item) in i.recent.iter().enumerate() {
-            item.set_text(recent.get(n).map(|e| e.line.as_str()).unwrap_or(if n == 0 { "(nothing yet)" } else { "" }));
+            item.set_text(recent.get(n).map(|e| e.line.as_str()).unwrap_or(if n == 0 {
+                "(nothing yet)"
+            } else {
+                ""
+            }));
         }
 
         let _ = if running {
@@ -318,7 +358,9 @@ impl Controller {
 /// Relaunch the app (Screen Recording grants only apply after a restart).
 fn restart() {
     if let Ok(exe) = std::env::current_exe()
-        && let Some(bundle) = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app"))
+        && let Some(bundle) = exe
+            .ancestors()
+            .find(|p| p.extension().is_some_and(|e| e == "app"))
     {
         let _ = std::process::Command::new("/bin/sh")
             .arg("-c")

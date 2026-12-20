@@ -56,8 +56,13 @@ fn dev() {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     rt.block_on(async {
         let desktop: Arc<dyn desktop::Desktop> = Arc::new(fake::FakeDesktop::default());
-        let srv = server::Server::start(cfg.port, token, state, desktop).await.expect("start server");
-        eprintln!("dev server (fake desktop) on http://{}/mcp — ctrl+c to stop", srv.addr);
+        let srv = server::Server::start(cfg.port, token, state, desktop)
+            .await
+            .expect("start server");
+        eprintln!(
+            "dev server (fake desktop) on http://{}/mcp — ctrl+c to stop",
+            srv.addr
+        );
         let _ = tokio::signal::ctrl_c().await;
         srv.stop().await;
     });

@@ -61,6 +61,7 @@ fn ax_trusted(prompt: bool) -> bool {
     let value = NSNumber::new_bool(prompt);
     let dict = NSDictionary::<NSString, NSNumber>::from_slices(&[&*key], &[&*value]);
     // NSDictionary and CFDictionary are toll-free bridged.
-    let cf: &CFDictionary = unsafe { &*(&*dict as *const NSDictionary<NSString, NSNumber> as *const CFDictionary) };
+    let cf: &CFDictionary =
+        unsafe { &*(&*dict as *const NSDictionary<NSString, NSNumber> as *const CFDictionary) };
     unsafe { AXIsProcessTrustedWithOptions(Some(cf)) }
 }

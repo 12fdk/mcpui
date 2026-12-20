@@ -36,7 +36,9 @@ fn fail(msg: impl Into<String>) -> ToolResult {
 }
 
 fn ok_json(value: serde_json::Value) -> ToolResult {
-    Ok(CallToolResult::success(vec![ContentBlock::text(value.to_string())]))
+    Ok(CallToolResult::success(vec![ContentBlock::text(
+        value.to_string(),
+    )]))
 }
 
 fn ok() -> ToolResult {
@@ -167,18 +169,27 @@ impl Tools {
             Some(id) => displays.into_iter().find(|d| d.id == id),
             None => displays.into_iter().find(|d| d.main),
         };
-        Ok(found.ok_or_else(|| format!("no display {}", id.map_or("main".into(), |i| i.to_string()))))
+        Ok(found
+            .ok_or_else(|| format!("no display {}", id.map_or("main".into(), |i| i.to_string()))))
     }
 
     /// Resolve image coordinates on a display to a global point, checking bounds.
-    async fn point(&self, display: Option<u32>, x: f64, y: f64) -> Result<Result<crate::desktop::Point, String>, ErrorData> {
+    async fn point(
+        &self,
+        display: Option<u32>,
+        x: f64,
+        y: f64,
+    ) -> Result<Result<crate::desktop::Point, String>, ErrorData> {
         let d = match self.display(display).await? {
             Ok(d) => d,
             Err(e) => return Ok(Err(e)),
         };
         let (w, h) = geometry::image_size(&d);
         if !(0.0..=w as f64).contains(&x) || !(0.0..=h as f64).contains(&y) {
-            return Ok(Err(format!("({x}, {y}) is outside the {w}x{h} screenshot of display {}", d.id)));
+            return Ok(Err(format!(
+                "({x}, {y}) is outside the {w}x{h} screenshot of display {}",
+                d.id
+            )));
         }
         Ok(Ok(geometry::to_global(&d, x, y)))
     }
@@ -202,7 +213,9 @@ macro_rules! tri {
 
 #[tool_router]
 impl Tools {
-    #[tool(description = "List displays with id, size in points, pixel size, screenshot size and which is main.")]
+    #[tool(
+        description = "List displays with id, size in points, pixel size, screenshot size and which is main."
+    )]
     async fn list_displays(&self) -> ToolResult {
         if let Some(r) = self.begin("list_displays".into(), false) {
             return r;
@@ -219,7 +232,9 @@ impl Tools {
         ok_json(json!(list))
     }
 
-    #[tool(description = "Capture a display. Returns the image; all other tools take x/y in this image's pixels.")]
+    #[tool(
+        description = "Capture a display. Returns the image; all other tools take x/y in this image's pixels."
+    )]
     async fn screenshot(&self, Parameters(a): Parameters<ScreenshotArgs>) -> ToolResult {
         if let Some(r) = self.begin("screenshot".into(), false) {
             return r;
@@ -235,7 +250,9 @@ impl Tools {
                 if png {
                     img.write_to(&mut buf, ImageFormat::Png)?;
                 } else {
-                    image::DynamicImage::ImageRgba8(img).to_rgb8().write_to(&mut buf, ImageFormat::Jpeg)?;
+                    image::DynamicImage::ImageRgba8(img)
+                        .to_rgb8()
+                        .write_to(&mut buf, ImageFormat::Jpeg)?;
                 }
                 Ok(base64::engine::general_purpose::STANDARD.encode(buf.into_inner()))
             })
@@ -255,7 +272,9 @@ impl Tools {
             return r;
         }
         let (p, ds) = tri!(
-            self.run(|d| Ok((d.cursor()?, d.displays()?))).await?.map_err(|e| e.to_string())
+            self.run(|d| Ok((d.cursor()?, d.displays()?)))
+                .await?
+                .map_err(|e| e.to_string())
         );
         let Some(d) = ds.iter().find(|d| geometry::contains(d, p)) else {
             return fail("cursor is not on any display");
@@ -273,24 +292,40 @@ impl Tools {
         Self::done(self.run(move |d| d.mouse_move(p)).await?)
     }
 
-    #[tool(description = "Click at (x, y). Supports right/middle button, double/triple click and held modifiers.")]
+    #[tool(
+        description = "Click at (x, y). Supports right/middle button, double/triple click and held modifiers."
+    )]
     async fn mouse_click(&self, Parameters(a): Parameters<ClickArgs>) -> ToolResult {
         let count = a.count.unwrap_or(1).clamp(1, 3);
-        if let Some(r) = self.begin(format!("mouse_click {:?} x{count} at {},{}", a.button, a.x, a.y), true) {
+        if let Some(r) = self.begin(
+            format!("mouse_click {:?} x{count} at {},{}", a.button, a.x, a.y),
+            true,
+        ) {
             return r;
         }
         let mut mods = Vec::new();
         for m in &a.modifiers {
-            mods.push(tri!(Modifier::parse(&m.to_lowercase()).ok_or(format!("unknown modifier '{m}'"))));
+            mods.push(tri!(
+                Modifier::parse(&m.to_lowercase()).ok_or(format!("unknown modifier '{m}'"))
+            ));
         }
         let p = tri!(self.point(a.display, a.x, a.y).await?);
         let button = a.button;
-        Self::done(self.run(move |d| d.mouse_click(p, button, count, &mods)).await?)
+        Self::done(
+            self.run(move |d| d.mouse_click(p, button, count, &mods))
+                .await?,
+        )
     }
 
     #[tool(description = "Drag with the left button from (from_x, from_y) to (to_x, to_y).")]
     async fn mouse_drag(&self, Parameters(a): Parameters<DragArgs>) -> ToolResult {
-        if let Some(r) = self.begin(format!("mouse_drag {},{} -> {},{}", a.from_x, a.from_y, a.to_x, a.to_y), true) {
+        if let Some(r) = self.begin(
+            format!(
+                "mouse_drag {},{} -> {},{}",
+                a.from_x, a.from_y, a.to_x, a.to_y
+            ),
+            true,
+        ) {
             return r;
         }
         let from = tri!(self.point(a.display, a.from_x, a.from_y).await?);
@@ -308,16 +343,23 @@ impl Tools {
         Self::done(self.run(move |d| d.scroll(p, dx, dy)).await?)
     }
 
-    #[tool(description = "Type text into the focused element (any characters; newlines press Return).")]
+    #[tool(
+        description = "Type text into the focused element (any characters; newlines press Return)."
+    )]
     async fn type_text(&self, Parameters(a): Parameters<TextArgs>) -> ToolResult {
         // Never log what is typed, only how much.
-        if let Some(r) = self.begin(format!("type_text ({} chars)", a.text.chars().count()), true) {
+        if let Some(r) = self.begin(
+            format!("type_text ({} chars)", a.text.chars().count()),
+            true,
+        ) {
             return r;
         }
         Self::done(self.run(move |d| d.type_text(&a.text)).await?)
     }
 
-    #[tool(description = "Press a key or shortcut, e.g. \"return\", \"escape\", \"cmd+c\", \"cmd+shift+t\".")]
+    #[tool(
+        description = "Press a key or shortcut, e.g. \"return\", \"escape\", \"cmd+c\", \"cmd+shift+t\"."
+    )]
     async fn key_press(&self, Parameters(a): Parameters<KeyArgs>) -> ToolResult {
         if let Some(r) = self.begin(format!("key_press {}", a.keys), true) {
             return r;
@@ -331,7 +373,11 @@ impl Tools {
         if let Some(r) = self.begin("list_apps".into(), false) {
             return r;
         }
-        let apps = tri!(self.run(|d| d.list_apps()).await?.map_err(|e| e.to_string()));
+        let apps = tri!(
+            self.run(|d| d.list_apps())
+                .await?
+                .map_err(|e| e.to_string())
+        );
         ok_json(json!(apps))
     }
 
@@ -343,7 +389,9 @@ impl Tools {
         Self::done(self.run(move |d| d.activate_app(&a.app)).await?)
     }
 
-    #[tool(description = "List on-screen windows (app, title, bounds in screenshot pixels of their display).")]
+    #[tool(
+        description = "List on-screen windows (app, title, bounds in screenshot pixels of their display)."
+    )]
     async fn list_windows(&self, Parameters(a): Parameters<WindowsArgs>) -> ToolResult {
         if let Some(r) = self.begin("list_windows".into(), false) {
             return r;
@@ -360,7 +408,13 @@ impl Tools {
                 let mut v = json!({"app": w.app, "pid": w.pid, "title": w.title});
                 if let Some(d) = ds.iter().find(|d| geometry::contains(d, tl)) {
                     let (x, y) = geometry::to_image(d, tl);
-                    let (x2, y2) = geometry::to_image(d, crate::desktop::Point { x: w.x + w.width, y: w.y + w.height });
+                    let (x2, y2) = geometry::to_image(
+                        d,
+                        crate::desktop::Point {
+                            x: w.x + w.width,
+                            y: w.y + w.height,
+                        },
+                    );
                     v["display"] = json!(d.id);
                     v["bounds"] = json!([x.round(), y.round(), (x2 - x).round(), (y2 - y).round()]);
                 }
@@ -383,13 +437,20 @@ impl Tools {
         if let Some(r) = self.begin("clipboard_get".into(), false) {
             return r;
         }
-        let text = tri!(self.run(|d| d.clipboard_get()).await?.map_err(|e| e.to_string()));
+        let text = tri!(
+            self.run(|d| d.clipboard_get())
+                .await?
+                .map_err(|e| e.to_string())
+        );
         Ok(CallToolResult::success(vec![ContentBlock::text(text)]))
     }
 
     #[tool(description = "Put text on the clipboard.")]
     async fn clipboard_set(&self, Parameters(a): Parameters<TextArgs>) -> ToolResult {
-        if let Some(r) = self.begin(format!("clipboard_set ({} chars)", a.text.chars().count()), false) {
+        if let Some(r) = self.begin(
+            format!("clipboard_set ({} chars)", a.text.chars().count()),
+            false,
+        ) {
             return r;
         }
         Self::done(self.run(move |d| d.clipboard_set(&a.text)).await?)

@@ -16,7 +16,10 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { port: 47821, idle_minutes: 15 }
+        Self {
+            port: 47821,
+            idle_minutes: 15,
+        }
     }
 }
 
@@ -26,7 +29,9 @@ impl Config {
     }
 
     pub fn load() -> Self {
-        let Some(path) = Self::path() else { return Self::default() };
+        let Some(path) = Self::path() else {
+            return Self::default();
+        };
         match std::fs::read_to_string(&path) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
                 tracing::warn!("ignoring {}: {e}", path.display());
@@ -59,7 +64,9 @@ mod tests {
     #[test]
     fn setup_command_replaces_old_entry() {
         let cmd = super::Config::default().setup_command("T");
-        assert!(cmd.starts_with("claude mcp remove --scope user mcpui 2>/dev/null; claude mcp add "));
+        assert!(
+            cmd.starts_with("claude mcp remove --scope user mcpui 2>/dev/null; claude mcp add ")
+        );
         assert!(cmd.ends_with("http://127.0.0.1:47821/mcp --header \"Authorization: Bearer T\""));
     }
 }

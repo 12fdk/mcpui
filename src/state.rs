@@ -54,7 +54,9 @@ impl AppState {
     /// Time left before agent input is allowed again, if the user is active.
     pub fn user_active_remaining(&self) -> Option<Duration> {
         let until = (*self.user_active_until.lock().unwrap())?;
-        until.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())
+        until
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())
     }
 
     /// Whether agent input may be posted right now.

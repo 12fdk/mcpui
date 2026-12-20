@@ -92,7 +92,10 @@ pub fn start(state: Arc<AppState>) -> bool {
             run_loop.add_source(Some(&source), unsafe { kCFRunLoopCommonModes });
             CGEvent::tap_enable(&tap, true);
             // The tap lives for the rest of the process.
-            TAP.store(objc2_core_foundation::CFRetained::into_raw(tap).as_ptr(), Ordering::SeqCst);
+            TAP.store(
+                objc2_core_foundation::CFRetained::into_raw(tap).as_ptr(),
+                Ordering::SeqCst,
+            );
             let _ = tx.send(true);
             CFRunLoop::run();
         })
