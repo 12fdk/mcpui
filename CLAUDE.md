@@ -187,6 +187,7 @@ Install: open the DMG, drag MCPUI to Applications, launch it and grant the
 two permissions. Then use "Copy Claude Code setup command", which copies:
 
 ```
+claude mcp remove --scope user mcpui 2>/dev/null; \
 claude mcp add --transport http --scope user mcpui http://127.0.0.1:47821/mcp \
   --header "Authorization: Bearer <token>"
 ```

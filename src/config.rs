@@ -44,11 +44,22 @@ impl Config {
         format!("http://127.0.0.1:{}/mcp", self.port)
     }
 
-    /// The command that registers MCPUI with Claude Code.
+    /// The command that registers MCPUI with Claude Code. It removes an old
+    /// entry first, so it also works after "Reset token".
     pub fn setup_command(&self, token: &str) -> String {
         format!(
-            "claude mcp add --transport http --scope user mcpui {} --header \"Authorization: Bearer {token}\"",
+            "claude mcp remove --scope user mcpui 2>/dev/null; claude mcp add --transport http --scope user mcpui {} --header \"Authorization: Bearer {token}\"",
             self.url()
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn setup_command_replaces_old_entry() {
+        let cmd = super::Config::default().setup_command("T");
+        assert!(cmd.starts_with("claude mcp remove --scope user mcpui 2>/dev/null; claude mcp add "));
+        assert!(cmd.ends_with("http://127.0.0.1:47821/mcp --header \"Authorization: Bearer T\""));
     }
 }
