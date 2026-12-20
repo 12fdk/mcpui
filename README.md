@@ -29,6 +29,25 @@ inference router and no HUD).
    terminal. You only do this once.
 4. Press **Run**. The icon turns red while control is on.
 
+## Security
+
+While control is on, the agent can do anything you can do with a mouse and
+keyboard, including opening Terminal and running commands.
+
+- **Who can connect:** the server listens on `127.0.0.1` only and needs the
+  bearer token. Requests with a `Host` or `Origin` that is not loopback are
+  rejected, so a web page in your browser cannot reach it.
+- **Prompt injection:** the agent reads screenshots of web pages, mail and
+  documents. Text in them can try to steer the agent into doing something you
+  did not ask for. MCPUI cannot tell a good instruction from a bad one.
+- **What you control:**
+  - Press **Run** only when you need it, and watch what the agent does.
+  - **Stop**, **⌃⌥⌘S** or **Quit** end control at once and close the port.
+  - Control stops by itself after 15 minutes without a tool call.
+  - When you use the mouse or keyboard, agent input pauses for about 3 seconds.
+  - The menu shows recent activity, and `activity.log` keeps all of it.
+  - **Reset token** makes the old token useless; use it if the token leaks.
+
 ## Build
 
 On the Mac: `make test` for the checks, `make release` (`BUMP=patch|minor|major`)
