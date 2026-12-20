@@ -182,7 +182,8 @@ Install: open the DMG, drag MCPUI to Applications, launch it and grant the
 two permissions. Then use "Copy Claude Code setup command", which copies
 the command below. It starts with a space, so zsh/bash keep it out of history
 when `HIST_IGNORE_SPACE`/`ignorespace` is set, and the clipboard entry is
-marked `org.nspasteboard.ConcealedType`, so clipboard-history apps skip it:
+marked `org.nspasteboard.ConcealedType` (clipboard-history apps skip it) and
+`CurrentHostOnly` (kept off Universal Clipboard):
 
 ```
  claude mcp remove --scope user mcpui 2>/dev/null; \
