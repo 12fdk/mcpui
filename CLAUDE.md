@@ -11,7 +11,7 @@ HUD, just a menu-bar switch in front of a small MCP tool set.
 
 Status (2026-12-20): v0.1 is built, signed with Developer ID, notarized and
 tested on the Mac (all 15 tools, ⌃⌥⌘S, takeover, Stop → Run reconnect).
-Results are in issues #1–#10. Release: `bao-dotenv run -- scripts/make-dmg.sh`
+Results are in issues #1–#10. Release: `make release` (see Packaging)
 (Developer ID cert in the login Keychain, backup in
 `kv/shared/DEVELOPER_ID_APPLICATION_P12`; notary key in `kv/repos/mcpui`).
 
@@ -168,6 +168,16 @@ Minimum macOS: **14 (Sonoma)**, for `SCScreenshotManager`.
    `SKIP_NOTARIZE=1` gives a signed build without notarization, and
    `SIGN_ID=-` gives an ad-hoc dev build.
 
+**Releases: `make release` (`BUMP=patch|minor|major`, default patch).** It runs
+`make test`, then `scripts/release.sh`, which: checks that it is on a clean
+`main` in sync with `origin/main`; bumps the version in `Cargo.toml` and
+`Cargo.lock`; commits "Release vX.Y.Z" and tags it; runs
+`bao-dotenv run -- scripts/make-dmg.sh`; then pushes `main` and the tag and
+creates the GitHub release with the DMG and a `.sha256` file
+(`--generate-notes`). If the build fails, the commit and tag are removed again
+and nothing is pushed. The release commit goes straight to `main` (the only
+exception to feature branches). The repo is private, so releases are too.
+
 Install: open the DMG, drag MCPUI to Applications, launch it and grant the
 two permissions. Then use "Copy Claude Code setup command", which copies:
 
@@ -184,7 +194,8 @@ make test                        # fmt --check, clippy -D warnings, cargo test: 
 cargo test                       # MCP server + tools against the fake desktop (any OS)
 cargo run                        # Linux: --dev mode, fake desktop, prints a token
 cargo run -- --dev               # Mac: same, without the menu-bar app
-scripts/make-dmg.sh              # Mac only, see Packaging
+make release                     # Mac only: bump, build, notarize, publish (see Packaging)
+scripts/make-dmg.sh              # Mac only, build without releasing, see Packaging
 ```
 
 On the spark the system toolchain is read-only. A user-local one with the
