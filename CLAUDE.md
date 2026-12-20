@@ -31,7 +31,7 @@ Results are in issues #1–#10. Release: `make release` (see Packaging)
 | 10 | Name | **MCPUI**, bundle id **`dk.12f.mcpui`**. |
 | 11 | Login item | Menu toggle "Launch at login", **off by default** (SMAppService). |
 | 12 | Takeover | When you use the mouse or keyboard yourself, agent input is **paused for ~3 s** and tool calls get "user is active, retry". Control stays on. |
-| 13 | Repo | GitHub **`12fdk/mcpui`** (private). Tasks go in issues, work goes on feature branches. |
+| 13 | Repo | GitHub **`12fdk/mcpui`**, public since 2026-12-20 (it was private before). Tasks go in issues, work goes on feature branches. |
 
 ## Why it is one process
 
@@ -176,7 +176,7 @@ Minimum macOS: **14 (Sonoma)**, for `SCScreenshotManager`.
 creates the GitHub release with the DMG and a `.sha256` file
 (`--generate-notes`). If the build fails, the commit and tag are removed again
 and nothing is pushed. The release commit goes straight to `main` (the only
-exception to feature branches). The repo is private, so releases are too.
+exception to feature branches). The repo is public, so anyone can download a release.
 
 Install: open the DMG, drag MCPUI to Applications, launch it and grant the
 two permissions. Then use "Copy Claude Code setup command", which copies:
