@@ -13,6 +13,25 @@ Status: architecture confirmed by the owner (2026-12-20). v0.1 is written and
 tested on Linux (MCP layer) and type-checked for macOS; **it has not yet been
 built or run on a Mac**. See "Open items" at the end.
 
+## Hand-off: next steps (for the agent on the Mac)
+
+The work is on branch **`feat/initial-app`** (PR #11), not `main` yet.
+
+1. `git checkout feat/initial-app && git pull`, then `cargo test` and
+   `cargo build`. This is the first real macOS compile, so fix any errors.
+2. `SIGN_ID=- SKIP_NOTARIZE=1 scripts/make-dmg.sh`, then open
+   `dist/MCPUI.app`. Ad-hoc builds lose their grants on every rebuild, so
+   prefer `SKIP_NOTARIZE=1` with the Developer ID cert once it works.
+3. Grant both permissions, use "Restart MCPUI", copy the setup command and run
+   it, then press Run. In a separate Claude Code session, test each tool
+   (screenshot first).
+4. Work through "Open items to verify on the Mac" at the end of this file. Put
+   results in the GitHub issues (#1–#10) and fix what fails.
+5. For notarization the owner must store `ASC_KEY_ID`, `ASC_ISSUER_ID` and
+   `ASC_PRIVATE_KEY` in `kv/repos/mcpui`. Then run
+   `bao-dotenv run -- scripts/make-dmg.sh`.
+6. When everything works on the Mac, merge PR #11 into `main`.
+
 ## Decisions (from the owner interview)
 
 | # | Topic | Decision |
