@@ -41,6 +41,24 @@ fn ok_json(value: serde_json::Value) -> ToolResult {
     )]))
 }
 
+/// What the activity log shows for an `open`/`activate_app` target: URLs keep only
+/// scheme and host, because userinfo, path, query and fragment can carry secrets.
+fn log_target(target: &str) -> String {
+    let Some((scheme, rest)) = target.split_once("://") else {
+        return target.to_string();
+    };
+    if scheme.is_empty()
+        || !scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    {
+        return "<redacted>".into();
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    format!("{scheme}://{host}")
+}
+
 fn ok() -> ToolResult {
     Ok(CallToolResult::success(vec![ContentBlock::text("ok")]))
 }
@@ -383,7 +401,7 @@ impl Tools {
 
     #[tool(description = "Bring an app to the front (launches it if needed).")]
     async fn activate_app(&self, Parameters(a): Parameters<AppArgs>) -> ToolResult {
-        if let Some(r) = self.begin(format!("activate_app {}", a.app), true) {
+        if let Some(r) = self.begin(format!("activate_app {}", log_target(&a.app)), true) {
             return r;
         }
         Self::done(self.run(move |d| d.activate_app(&a.app)).await?)
@@ -426,7 +444,7 @@ impl Tools {
 
     #[tool(description = "Open a URL, a file, or an app.")]
     async fn open(&self, Parameters(a): Parameters<OpenArgs>) -> ToolResult {
-        if let Some(r) = self.begin(format!("open {}", a.target), true) {
+        if let Some(r) = self.begin(format!("open {}", log_target(&a.target)), true) {
             return r;
         }
         Self::done(self.run(move |d| d.open(&a.target)).await?)
@@ -463,5 +481,39 @@ impl ServerHandler for Tools {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("mcpui", env!("CARGO_PKG_VERSION")))
             .with_instructions(INSTRUCTIONS)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::log_target;
+
+    #[test]
+    fn log_target_keeps_only_scheme_and_host_of_urls() {
+        let cases = [
+            (
+                "https://example.com/reset?token=abc#x",
+                "https://example.com",
+            ),
+            (
+                "https://user:pass@example.com:8443/p",
+                "https://example.com:8443",
+            ),
+            ("https://a@b@example.com", "https://example.com"),
+            ("http://example.com?q=secret", "http://example.com"),
+            ("file:///Users/me/secret.txt", "file://"),
+            ("x-app://", "x-app://"),
+            ("/tmp/a?token=x://b", "<redacted>"),
+            ("://host/path", "<redacted>"),
+            ("Safari", "Safari"),
+            ("com.apple.Safari", "com.apple.Safari"),
+            (
+                "/Users/me/Documents/report.pdf",
+                "/Users/me/Documents/report.pdf",
+            ),
+        ];
+        for (input, want) in cases {
+            assert_eq!(log_target(input), want, "input: {input}");
+        }
     }
 }
