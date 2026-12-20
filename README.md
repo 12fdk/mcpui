@@ -4,6 +4,12 @@ A macOS menu-bar app that lets Claude Code on the same Mac see the screen and
 use the mouse and keyboard over MCP. You decide when that is allowed: it
 starts in **Stop**, you press **Run**, and **Stop**, **⌃⌥⌘S** or **Quit** end it.
 
+MCPUI is built with inspiration from
+[DeskDive](https://github.com/lymvista/DeskDive) (Rust, MCP, desktop control
+with safety gating). It takes the ideas, not the code: MCPUI is a separate,
+much smaller app (a menu-bar switch in front of a small MCP tool set, with no
+inference router and no HUD).
+
 - MCP over HTTP on `127.0.0.1:47821` only, with a bearer token from the Keychain
 - Tools: screenshot, displays, mouse, keyboard, apps, windows, open, clipboard
 - Pauses the agent while you use the mouse or keyboard, and stops by itself
@@ -34,3 +40,12 @@ Settings (optional), `~/Library/Application Support/MCPUI/config.toml`:
 port = 47821
 idle_minutes = 15   # 0 = never auto-stop
 ```
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT License ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
