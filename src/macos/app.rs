@@ -20,7 +20,7 @@ use crate::activity::Activity;
 use crate::config::Config;
 use crate::desktop::Desktop;
 use crate::server::Server;
-use crate::state::AppState;
+use crate::state::{AppState, idle_expired};
 
 const RECENT: usize = 10;
 const TICK: Duration = Duration::from_secs(2);
@@ -205,10 +205,11 @@ impl Controller {
     }
 
     fn tick(&mut self) {
-        if self.server.is_some()
-            && let Some(limit) = self.cfg.idle_timeout()
-            && self.state.idle_for() >= limit
-        {
+        if idle_expired(
+            self.server.is_some(),
+            self.state.idle_for(),
+            self.cfg.idle_timeout(),
+        ) {
             self.stop(&format!("idle for {} min", self.cfg.idle_minutes));
         }
         self.refresh();
@@ -326,6 +327,8 @@ impl Controller {
             "Run (grant permissions first)"
         });
         i.stop.set_enabled(running);
+        // Every 2 s tick: picks up changes made in System Settings › Login Items.
+        i.login.set_checked(login::enabled());
 
         for (p, item) in &i.perms {
             if p.granted() {

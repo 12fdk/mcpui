@@ -16,5 +16,12 @@ pub fn set_enabled(on: bool) -> Result<(), String> {
             service.unregisterAndReturnError()
         }
     };
-    result.map_err(|e| e.localizedDescription().to_string())
+    result.map_err(|e| e.localizedDescription().to_string())?;
+    // register can succeed while the user has MCPUI switched off in Login Items;
+    // the checkbox would then flip back with no explanation.
+    if on && unsafe { service.status() } == SMAppServiceStatus::RequiresApproval {
+        unsafe { SMAppService::openSystemSettingsLoginItems() };
+        return Err("allow MCPUI in System Settings › General › Login Items".into());
+    }
+    Ok(())
 }
