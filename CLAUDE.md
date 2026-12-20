@@ -9,8 +9,11 @@ Inspiration: [DeskDive](https://github.com/lymvista/DeskDive) (Rust, stdio
 MCP, HUD, safety gating). MCPUI is much smaller: no inference router and no
 HUD, just a menu-bar switch in front of a small MCP tool set.
 
-Status: **architecture agreed in the interview (2026-12-20); not built yet.**
-Do not start building until the owner has confirmed this file.
+Status (2026-12-20): v0.1 is built, signed with Developer ID, notarized and
+tested on the Mac (all 15 tools, ⌃⌥⌘S, takeover, Stop → Run reconnect).
+Results are in issues #1–#10. Release: `bao-dotenv run -- scripts/make-dmg.sh`
+(Developer ID cert in the login Keychain, backup in
+`kv/shared/DEVELOPER_ID_APPLICATION_P12`; notary key in `kv/repos/mcpui`).
 
 ## Decisions (from the owner interview)
 
@@ -156,19 +159,40 @@ Minimum macOS: **14 (Sonoma)**, for `SCScreenshotManager`.
    injection).
 4. Builds the DMG with `hdiutil` (app + `/Applications` link), then signs it.
 5. Runs `xcrun notarytool submit --wait` and `xcrun stapler staple`.
-   Notarization uses an App Store Connect API key from the OpenBao vault via
-   `bao-dotenv run` (the vault path is to be confirmed with the owner; never
-   put it in a file).
+   Notarization uses an App Store Connect API key from the vault
+   (`kv/repos/mcpui/ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` = the .p8
+   contents), given to the script with `bao-dotenv run -- scripts/make-dmg.sh`.
+   `notarytool` cannot read a `/dev/fd` pipe, so the key goes into a private
+   temp file (`mktemp -d`, mode 600) that a `trap` removes when the script ends
+   (owner-approved 2026-12-20). The key in the vault is the team key 34KFHQG7Z7.
+   `SKIP_NOTARIZE=1` gives a signed build without notarization, and
+   `SIGN_ID=-` gives an ad-hoc dev build.
 
 Install: open the DMG, drag MCPUI to Applications, launch it and grant the
 two permissions. Then use "Copy Claude Code setup command", which copies:
 
 ```
+claude mcp remove --scope user mcpui 2>/dev/null; \
 claude mcp add --transport http --scope user mcpui http://127.0.0.1:47821/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
 ## Working in this repo
+
+```sh
+cargo test                       # MCP server + tools against the fake desktop (any OS)
+cargo run                        # Linux: --dev mode, fake desktop, prints a token
+cargo run -- --dev               # Mac: same, without the menu-bar app
+scripts/make-dmg.sh              # Mac only, see Packaging
+```
+
+On the spark the system toolchain is read-only. A user-local one with the
+macOS std lives in `~/.rustup-local`. Type-check the macOS code with:
+`RUSTUP_HOME=~/.rustup-local PATH=~/.rustup-local/toolchains/stable-aarch64-unknown-linux-gnu/bin:$PATH cargo check --target aarch64-apple-darwin`.
+
+Code layout: the shared code (`server`, `tools`, `geometry`, `keys`, `state`,
+`activity`, `config`, the `Desktop` trait in `desktop.rs`, and `fake.rs`)
+is plain Rust. Everything that calls macOS is in `src/macos/`.
 
 - Agents on the spark (Linux, aarch64) **cannot build, sign or run** the app.
   They can write code and run `cargo check --target aarch64-apple-darwin`
@@ -181,10 +205,14 @@ claude mcp add --transport http --scope user mcpui http://127.0.0.1:47821/mcp \
   contents. Never print the token except through the "copy setup command"
   menu item.
 
-## Open items to verify on the Mac
+## Open items
 
-- Check that a listen-only CGEventTap works with Accessibility alone. If macOS
-  also asks for Input Monitoring, add it to the permission list and to the
-  menu.
-- Check that `rmcp`'s Streamable HTTP server shuts down cleanly with
-  `CancellationToken` and that Claude Code reconnects after Stop → Run.
+- Idle auto-stop (15 min) is not yet tested on the Mac.
+- `key_press` uses US-ANSI key positions. On a Danish layout, letters and
+  digits work, but punctuation keys may differ. `type_text` is
+  layout-independent. `key_press` does not accept a modifier alone (`shift`).
+- Screen Recording grants only apply after a restart; the menu's "Restart
+  MCPUI" item exists for that.
+- Verified on the Mac: the listen-only CGEventTap needs Accessibility only (no
+  Input Monitoring); posted events keep the `kCGEventSourceUserData` marker;
+  Claude Code reconnects after Stop → Run; `notarytool` cannot read `/dev/fd`.
