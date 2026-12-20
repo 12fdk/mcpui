@@ -1,3 +1,6 @@
+// Much of the shared code is only used by the macOS app.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
 mod activity;
 mod config;
 mod desktop;

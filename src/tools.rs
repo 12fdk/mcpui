@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use base64::Engine;
 use image::ImageFormat;
-use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{ErrorData, ServerHandler, schemars, tool, tool_handler, tool_router};
@@ -28,7 +27,6 @@ The user can stop control at any time.";
 pub struct Tools {
     state: Arc<AppState>,
     desktop: Arc<dyn Desktop>,
-    tool_router: ToolRouter<Self>,
 }
 
 type ToolResult = Result<CallToolResult, ErrorData>;
@@ -129,7 +127,7 @@ pub struct OpenArgs {
 
 impl Tools {
     pub fn new(state: Arc<AppState>, desktop: Arc<dyn Desktop>) -> Self {
-        Self { state, desktop, tool_router: Self::tool_router() }
+        Self { state, desktop }
     }
 
     /// Run a desktop call on a blocking thread.

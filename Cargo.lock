@@ -1787,7 +1787,6 @@ dependencies = [
  "dirs",
  "global-hotkey",
  "image",
- "muda",
  "objc2",
  "objc2-app-kit",
  "objc2-application-services",
