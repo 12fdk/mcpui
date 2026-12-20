@@ -10,6 +10,8 @@ with safety gating). It takes the ideas, not the code: MCPUI is a separate,
 much smaller app (a menu-bar switch in front of a small MCP tool set, with no
 inference router and no HUD).
 
+<img src="docs/screenshots/menu.png" width="310" alt="The MCPUI menu in the menu bar while control is on: Stop with the ⌃⌥⌘S hotkey, both permissions granted, the setup command, recent activity and Quit.">
+
 - MCP over HTTP on `127.0.0.1:47821` only, with a bearer token from the Keychain
 - Tools: screenshot, displays, mouse, keyboard, apps, windows, open, clipboard
 - Pauses the agent while you use the mouse or keyboard, and stops by itself
