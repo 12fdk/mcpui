@@ -9,28 +9,11 @@ Inspiration: [DeskDive](https://github.com/lymvista/DeskDive) (Rust, stdio
 MCP, HUD, safety gating). MCPUI is much smaller: no inference router and no
 HUD, just a menu-bar switch in front of a small MCP tool set.
 
-Status: architecture confirmed by the owner (2026-12-20). v0.1 is written and
-tested on Linux (MCP layer) and type-checked for macOS; **it has not yet been
-built or run on a Mac**. See "Open items" at the end.
-
-## Hand-off: next steps (for the agent on the Mac)
-
-The work is on branch **`feat/initial-app`** (PR #11), not `main` yet.
-
-1. `git checkout feat/initial-app && git pull`, then `cargo test` and
-   `cargo build`. This is the first real macOS compile, so fix any errors.
-2. `SIGN_ID=- SKIP_NOTARIZE=1 scripts/make-dmg.sh`, then open
-   `dist/MCPUI.app`. Ad-hoc builds lose their grants on every rebuild, so
-   prefer `SKIP_NOTARIZE=1` with the Developer ID cert once it works.
-3. Grant both permissions, use "Restart MCPUI", copy the setup command and run
-   it, then press Run. In a separate Claude Code session, test each tool
-   (screenshot first).
-4. Work through "Open items to verify on the Mac" at the end of this file. Put
-   results in the GitHub issues (#1–#10) and fix what fails.
-5. For notarization the owner must store `ASC_KEY_ID`, `ASC_ISSUER_ID` and
-   `ASC_PRIVATE_KEY` in `kv/repos/mcpui`. Then run
-   `bao-dotenv run -- scripts/make-dmg.sh`.
-6. When everything works on the Mac, merge PR #11 into `main`.
+Status (2026-12-20): v0.1 is built, signed with Developer ID, notarized and
+tested on the Mac (all 15 tools, ⌃⌥⌘S, takeover, Stop → Run reconnect).
+Results are in issues #1–#10. Release: `bao-dotenv run -- scripts/make-dmg.sh`
+(Developer ID cert in the login Keychain, backup in
+`kv/shared/DEVELOPER_ID_APPLICATION_P12`; notary key in `kv/repos/mcpui`).
 
 ## Decisions (from the owner interview)
 
@@ -222,21 +205,14 @@ is plain Rust. Everything that calls macOS is in `src/macos/`.
   contents. Never print the token except through the "copy setup command"
   menu item.
 
-## Open items to verify on the Mac
+## Open items
 
-- First real build: `cargo build` on the Mac (it has so far only been
-  type-checked for macOS). Run `SIGN_ID=- SKIP_NOTARIZE=1 scripts/make-dmg.sh`
-  for a quick local app.
-- Check that a listen-only CGEventTap works with Accessibility alone. If macOS
-  also asks for Input Monitoring, add it to the permission list and to the
-  menu.
-- Check that our posted events keep `kCGEventSourceUserData` when they reach
-  the session tap. If they don't, the agent's own input would trigger a
-  takeover pause.
-- Stop closing the port is tested on Linux. Check that Claude Code reconnects
-  after Stop → Run.
+- Idle auto-stop (15 min) is not yet tested on the Mac.
 - `key_press` uses US-ANSI key positions. On a Danish layout, letters and
   digits work, but punctuation keys may differ. `type_text` is
-  layout-independent.
+  layout-independent. `key_press` does not accept a modifier alone (`shift`).
 - Screen Recording grants only apply after a restart; the menu's "Restart
   MCPUI" item exists for that.
+- Verified on the Mac: the listen-only CGEventTap needs Accessibility only (no
+  Input Monitoring); posted events keep the `kCGEventSourceUserData` marker;
+  Claude Code reconnects after Stop → Run; `notarytool` cannot read `/dev/fd`.
