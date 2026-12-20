@@ -194,6 +194,7 @@ claude mcp add --transport http --scope user mcpui http://127.0.0.1:47821/mcp \
 ## Working in this repo
 
 ```sh
+make help                        # list the make targets
 make test                        # fmt --check, clippy -D warnings, cargo test: run before every PR and merge
 cargo test                       # MCP server + tools against the fake desktop (any OS)
 cargo run                        # Linux: --dev mode, fake desktop, prints a token
