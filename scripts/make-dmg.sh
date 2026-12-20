@@ -57,10 +57,13 @@ fi
 : "${ASC_KEY_ID:?run via: bao-dotenv run -- scripts/make-dmg.sh}"
 : "${ASC_ISSUER_ID:?}" "${ASC_PRIVATE_KEY:?}"
 echo "==> notarize"
-# The key goes to notarytool through a pipe, never into a file.
+# notarytool cannot read a /dev/fd pipe, so the key goes into a private temp
+# file that is removed when the script ends (also on error).
+KEYDIR=$(mktemp -d) && chmod 700 "$KEYDIR"
+trap 'rm -rf "$KEYDIR"' EXIT
+(umask 077 && printf '%s\n' "$ASC_PRIVATE_KEY" > "$KEYDIR/key.p8")
 xcrun notarytool submit "$DMG" --wait \
-  --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" \
-  --key <(printf '%s\n' "$ASC_PRIVATE_KEY")
+  --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --key "$KEYDIR/key.p8"
 xcrun stapler staple "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 echo "==> done: $DMG"

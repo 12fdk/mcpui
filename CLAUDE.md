@@ -179,7 +179,9 @@ Minimum macOS: **14 (Sonoma)**, for `SCScreenshotManager`.
    Notarization uses an App Store Connect API key from the vault
    (`kv/repos/mcpui/ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` = the .p8
    contents), given to the script with `bao-dotenv run -- scripts/make-dmg.sh`.
-   The key reaches `notarytool` through a pipe, never a file.
+   `notarytool` cannot read a `/dev/fd` pipe, so the key goes into a private
+   temp file (`mktemp -d`, mode 600) that a `trap` removes when the script ends
+   (owner-approved 2026-12-20). The key in the vault is the team key 34KFHQG7Z7.
    `SKIP_NOTARIZE=1` gives a signed build without notarization, and
    `SIGN_ID=-` gives an ad-hoc dev build.
 
@@ -233,8 +235,6 @@ is plain Rust. Everything that calls macOS is in `src/macos/`.
   takeover pause.
 - Stop closing the port is tested on Linux. Check that Claude Code reconnects
   after Stop → Run.
-- Check that `notarytool --key` accepts a `/dev/fd` pipe. If it doesn't, ask
-  the owner before falling back to a temp file.
 - `key_press` uses US-ANSI key positions. On a Danish layout, letters and
   digits work, but punctuation keys may differ. `type_text` is
   layout-independent.
