@@ -26,7 +26,8 @@ inference router and no HUD).
    allow both. To grant one later, use the ❌ items in the menu. After you
    grant Screen Recording, use "Restart MCPUI".
 3. In the menu, click **Copy Claude Code setup command** and paste it in a
-   terminal. You only do this once.
+   terminal. You only do this once. If the token leaks, use **Reset token**
+   and copy the setup command again.
 4. Press **Run**. The icon turns red while control is on.
 
 ## Security

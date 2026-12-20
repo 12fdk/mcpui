@@ -226,12 +226,11 @@ impl Controller {
             self.stop("menu");
         } else if id == i.copy_setup.id() {
             let cmd = self.cfg.setup_command(&keychain::token());
-            self.note = Some(
-                match arboard::Clipboard::new().and_then(|mut c| c.set_text(cmd)) {
-                    Ok(()) => "Setup command copied — paste it in a terminal".into(),
-                    Err(e) => format!("Copy failed: {e}"),
-                },
-            );
+            self.note = Some(if copy_secret(&cmd) {
+                "Setup command copied — paste it in a terminal".into()
+            } else {
+                "Copy failed".into()
+            });
         } else if id == i.reset_token.id() {
             keychain::reset_token();
             if self.server.is_some() {
@@ -372,4 +371,18 @@ fn restart() {
             .spawn();
     }
     std::process::exit(0);
+}
+
+/// Puts text holding the token on the general pasteboard, kept off Universal
+/// Clipboard (CurrentHostOnly) and out of clipboard-history apps (ConcealedType).
+/// Not via arboard: its set() calls clearContents, which drops CurrentHostOnly.
+fn copy_secret(text: &str) -> bool {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardTypeString};
+    use objc2_foundation::{NSString, ns_string};
+    let pb = NSPasteboard::generalPasteboard();
+    pb.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
+    unsafe {
+        pb.setString_forType(&NSString::from_str(text), NSPasteboardTypeString)
+            && pb.setString_forType(ns_string!(""), ns_string!("org.nspasteboard.ConcealedType"))
+    }
 }
