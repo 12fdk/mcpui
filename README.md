@@ -1,0 +1,34 @@
+# MCPUI
+
+A macOS menu-bar app that lets Claude Code on the same Mac see the screen and
+use the mouse and keyboard over MCP. You decide when that is allowed: it
+starts in **Stop**, you press **Run**, and **Stop**, **⌃⌥⌘S** or **Quit** end it.
+
+- MCP over HTTP on `127.0.0.1:47821` only, with a bearer token from the Keychain
+- Tools: screenshot, displays, mouse, keyboard, apps, windows, open, clipboard
+- Pauses the agent while you use the mouse or keyboard, and stops by itself
+  after 15 minutes without a tool call
+- Logs every action at `~/Library/Logs/MCPUI/activity.log`; typed text and
+  clipboard contents are never logged
+
+## Install
+
+1. Open `MCPUI-<version>.dmg` and drag MCPUI to Applications.
+2. Start MCPUI. macOS asks for **Accessibility** and **Screen Recording**:
+   allow both. To grant one later, use the ❌ items in the menu. After you
+   grant Screen Recording, use "Restart MCPUI".
+3. In the menu, click **Copy Claude Code setup command** and paste it in a
+   terminal. You only do this once.
+4. Press **Run**. The icon turns red while control is on.
+
+## Build
+
+On the Mac: `bao-dotenv run -- scripts/make-dmg.sh`. See CLAUDE.md for the
+architecture, the decisions behind it and what still needs checking.
+
+Settings (optional), `~/Library/Application Support/MCPUI/config.toml`:
+
+```toml
+port = 47821
+idle_minutes = 15   # 0 = never auto-stop
+```

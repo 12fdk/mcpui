@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Hardened runtime, no App Sandbox (the sandbox forbids posting input to
+     other apps). CGEvent, ScreenCaptureKit and the event tap need no
+     entitlements; they are gated by the Accessibility and Screen Recording
+     grants instead. -->
+<dict/>
+</plist>

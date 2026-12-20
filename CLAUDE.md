@@ -9,8 +9,9 @@ Inspiration: [DeskDive](https://github.com/lymvista/DeskDive) (Rust, stdio
 MCP, HUD, safety gating). MCPUI is much smaller: no inference router and no
 HUD, just a menu-bar switch in front of a small MCP tool set.
 
-Status: **architecture agreed in the interview (2026-12-20); not built yet.**
-Do not start building until the owner has confirmed this file.
+Status: architecture confirmed by the owner (2026-12-20). v0.1 is written and
+tested on Linux (MCP layer) and type-checked for macOS; **it has not yet been
+built or run on a Mac**. See "Open items" at the end.
 
 ## Decisions (from the owner interview)
 
@@ -156,9 +157,12 @@ Minimum macOS: **14 (Sonoma)**, for `SCScreenshotManager`.
    injection).
 4. Builds the DMG with `hdiutil` (app + `/Applications` link), then signs it.
 5. Runs `xcrun notarytool submit --wait` and `xcrun stapler staple`.
-   Notarization uses an App Store Connect API key from the OpenBao vault via
-   `bao-dotenv run` (the vault path is to be confirmed with the owner; never
-   put it in a file).
+   Notarization uses an App Store Connect API key from the vault
+   (`kv/repos/mcpui/ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` = the .p8
+   contents), given to the script with `bao-dotenv run -- scripts/make-dmg.sh`.
+   The key reaches `notarytool` through a pipe, never a file.
+   `SKIP_NOTARIZE=1` gives a signed build without notarization, and
+   `SIGN_ID=-` gives an ad-hoc dev build.
 
 Install: open the DMG, drag MCPUI to Applications, launch it and grant the
 two permissions. Then use "Copy Claude Code setup command", which copies:
@@ -169,6 +173,21 @@ claude mcp add --transport http --scope user mcpui http://127.0.0.1:47821/mcp \
 ```
 
 ## Working in this repo
+
+```sh
+cargo test                       # MCP server + tools against the fake desktop (any OS)
+cargo run                        # Linux: --dev mode, fake desktop, prints a token
+cargo run -- --dev               # Mac: same, without the menu-bar app
+scripts/make-dmg.sh              # Mac only, see Packaging
+```
+
+On the spark the system toolchain is read-only. A user-local one with the
+macOS std lives in `~/.rustup-local`. Type-check the macOS code with:
+`RUSTUP_HOME=~/.rustup-local PATH=~/.rustup-local/toolchains/stable-aarch64-unknown-linux-gnu/bin:$PATH cargo check --target aarch64-apple-darwin`.
+
+Code layout: the shared code (`server`, `tools`, `geometry`, `keys`, `state`,
+`activity`, `config`, the `Desktop` trait in `desktop.rs`, and `fake.rs`)
+is plain Rust. Everything that calls macOS is in `src/macos/`.
 
 - Agents on the spark (Linux, aarch64) **cannot build, sign or run** the app.
   They can write code and run `cargo check --target aarch64-apple-darwin`
@@ -183,8 +202,21 @@ claude mcp add --transport http --scope user mcpui http://127.0.0.1:47821/mcp \
 
 ## Open items to verify on the Mac
 
+- First real build: `cargo build` on the Mac (it has so far only been
+  type-checked for macOS). Run `SIGN_ID=- SKIP_NOTARIZE=1 scripts/make-dmg.sh`
+  for a quick local app.
 - Check that a listen-only CGEventTap works with Accessibility alone. If macOS
   also asks for Input Monitoring, add it to the permission list and to the
   menu.
-- Check that `rmcp`'s Streamable HTTP server shuts down cleanly with
-  `CancellationToken` and that Claude Code reconnects after Stop → Run.
+- Check that our posted events keep `kCGEventSourceUserData` when they reach
+  the session tap. If they don't, the agent's own input would trigger a
+  takeover pause.
+- Stop closing the port is tested on Linux. Check that Claude Code reconnects
+  after Stop → Run.
+- Check that `notarytool --key` accepts a `/dev/fd` pipe. If it doesn't, ask
+  the owner before falling back to a temp file.
+- `key_press` uses US-ANSI key positions. On a Danish layout, letters and
+  digits work, but punctuation keys may differ. `type_text` is
+  layout-independent.
+- Screen Recording grants only apply after a restart; the menu's "Restart
+  MCPUI" item exists for that.
