@@ -179,10 +179,13 @@ and nothing is pushed. The release commit goes straight to `main` (the only
 exception to feature branches). The repo is public, so anyone can download a release.
 
 Install: open the DMG, drag MCPUI to Applications, launch it and grant the
-two permissions. Then use "Copy Claude Code setup command", which copies:
+two permissions. Then use "Copy Claude Code setup command", which copies
+the command below. It starts with a space, so zsh/bash keep it out of history
+when `HIST_IGNORE_SPACE`/`ignorespace` is set, and the clipboard entry is
+marked `org.nspasteboard.ConcealedType`, so clipboard-history apps skip it:
 
 ```
-claude mcp remove --scope user mcpui 2>/dev/null; \
+ claude mcp remove --scope user mcpui 2>/dev/null; \
 claude mcp add --transport http --scope user mcpui http://127.0.0.1:47821/mcp \
   --header "Authorization: Bearer <token>"
 ```

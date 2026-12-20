@@ -226,7 +226,11 @@ impl Controller {
         } else if id == i.copy_setup.id() {
             let cmd = self.cfg.setup_command(&keychain::token());
             self.note = Some(
-                match arboard::Clipboard::new().and_then(|mut c| c.set_text(cmd)) {
+                // Concealed type: clipboard-history apps skip the token.
+                match arboard::Clipboard::new().and_then(|mut c| {
+                    use arboard::SetExtApple;
+                    c.set().exclude_from_history().text(cmd)
+                }) {
                     Ok(()) => "Setup command copied — paste it in a terminal".into(),
                     Err(e) => format!("Copy failed: {e}"),
                 },
