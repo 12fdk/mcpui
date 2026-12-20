@@ -23,7 +23,9 @@ starts in **Stop**, you press **Run**, and **Stop**, **⌃⌥⌘S** or **Quit** 
 
 ## Build
 
-On the Mac: `bao-dotenv run -- scripts/make-dmg.sh`. See CLAUDE.md for the
+On the Mac: `make test` for the checks, `make release` (`BUMP=patch|minor|major`)
+to bump the version, build, notarize and publish a GitHub release, or
+`bao-dotenv run -- scripts/make-dmg.sh` for a build only. See CLAUDE.md for the
 architecture, the decisions behind it and what still needs checking.
 
 Settings (optional), `~/Library/Application Support/MCPUI/config.toml`:
