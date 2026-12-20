@@ -9,6 +9,12 @@ use crate::activity::Activity;
 /// How long agent input is refused after the user's own input.
 pub const TAKEOVER_PAUSE: Duration = Duration::from_secs(3);
 
+/// Whether idle auto-stop should fire: control is running, a limit is set
+/// (`None` = disabled), and no tool call came for at least that long.
+pub fn idle_expired(running: bool, idle: Duration, limit: Option<Duration>) -> bool {
+    running && limit.is_some_and(|limit| idle >= limit)
+}
+
 pub struct AppState {
     enabled: AtomicBool,
     last_call: Mutex<Instant>,
@@ -62,5 +68,29 @@ impl AppState {
     /// Whether agent input may be posted right now.
     pub fn input_allowed(&self) -> bool {
         self.enabled() && self.user_active_remaining().is_none()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIN: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn idle_expired_fires_at_the_limit() {
+        assert!(!idle_expired(
+            true,
+            15 * MIN - Duration::from_millis(1),
+            Some(15 * MIN)
+        ));
+        assert!(idle_expired(true, 15 * MIN, Some(15 * MIN)));
+        assert!(idle_expired(true, 16 * MIN, Some(15 * MIN)));
+    }
+
+    #[test]
+    fn idle_expired_never_fires_when_stopped_or_disabled() {
+        assert!(!idle_expired(false, 60 * MIN, Some(15 * MIN)));
+        assert!(!idle_expired(true, 60 * MIN, None));
     }
 }
