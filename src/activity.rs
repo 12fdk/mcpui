@@ -26,7 +26,10 @@ impl Activity {
         if let Some(dir) = log_path.as_ref().and_then(|p| p.parent()) {
             let _ = fs::create_dir_all(dir);
         }
-        Self { entries: Mutex::new(VecDeque::with_capacity(KEEP)), log_path }
+        Self {
+            entries: Mutex::new(VecDeque::with_capacity(KEEP)),
+            log_path,
+        }
     }
 
     pub fn log_path(&self) -> Option<&PathBuf> {
@@ -34,12 +37,19 @@ impl Activity {
     }
 
     pub fn record(&self, line: impl Into<String>) {
-        let entry = Entry { time: SystemTime::now(), line: line.into() };
+        let entry = Entry {
+            time: SystemTime::now(),
+            line: line.into(),
+        };
         tracing::info!(target: "activity", "{}", entry.line);
         if let Some(path) = &self.log_path
             && let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path)
         {
-            let secs = entry.time.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let secs = entry
+                .time
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
             let _ = writeln!(f, "{secs}\t{}", entry.line);
         }
         let mut entries = self.entries.lock().unwrap();
@@ -51,6 +61,13 @@ impl Activity {
 
     /// The newest `n` entries, newest first.
     pub fn recent(&self, n: usize) -> Vec<Entry> {
-        self.entries.lock().unwrap().iter().rev().take(n).cloned().collect()
+        self.entries
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .take(n)
+            .cloned()
+            .collect()
     }
 }

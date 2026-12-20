@@ -5,14 +5,17 @@ use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
 use block2::RcBlock;
-use objc2::AnyThread;
 use image::RgbaImage;
+use objc2::AnyThread;
 use objc2_core_graphics::{
-    CGBitmapInfo, CGDataProvider, CGDirectDisplayID, CGDisplayBounds, CGDisplayCopyDisplayMode, CGDisplayMode,
-    CGGetActiveDisplayList, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, CGMainDisplayID,
+    CGBitmapInfo, CGDataProvider, CGDirectDisplayID, CGDisplayBounds, CGDisplayCopyDisplayMode,
+    CGDisplayMode, CGGetActiveDisplayList, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo,
+    CGMainDisplayID,
 };
 use objc2_foundation::NSError;
-use objc2_screen_capture_kit::{SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration};
+use objc2_screen_capture_kit::{
+    SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration,
+};
 
 use crate::desktop::Display;
 
@@ -30,7 +33,10 @@ pub fn displays() -> Result<Vec<Display>> {
             let b = CGDisplayBounds(id);
             let mode = CGDisplayCopyDisplayMode(id);
             let (pw, ph) = match mode.as_deref() {
-                Some(m) => (CGDisplayMode::pixel_width(Some(m)), CGDisplayMode::pixel_height(Some(m))),
+                Some(m) => (
+                    CGDisplayMode::pixel_width(Some(m)),
+                    CGDisplayMode::pixel_height(Some(m)),
+                ),
                 None => (b.size.width as usize, b.size.height as usize),
             };
             Display {
@@ -52,44 +58,56 @@ pub fn displays() -> Result<Vec<Display>> {
 pub fn capture(display_id: u32, width: u32, height: u32) -> Result<RgbaImage> {
     let (tx, rx) = mpsc::channel::<Result<RgbaImage, String>>();
 
-    let on_content = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
-        let tx = tx.clone();
-        let content = match unsafe { content.as_ref() } {
-            Some(c) => c,
-            None => {
-                let _ = tx.send(Err(ns_error(error, "no shareable content (Screen Recording permission?)")));
-                return;
-            }
-        };
-        let displays = unsafe { content.displays() };
-        let Some(display) = displays.iter().find(|d| unsafe { d.displayID() } == display_id) else {
-            let _ = tx.send(Err(format!("display {display_id} not found")));
-            return;
-        };
-        let filter = unsafe {
-            SCContentFilter::initWithDisplay_excludingWindows(
-                SCContentFilter::alloc(),
-                &display,
-                &objc2_foundation::NSArray::new(),
-            )
-        };
-        let config = unsafe { SCStreamConfiguration::new() };
-        unsafe {
-            config.setWidth(width as usize);
-            config.setHeight(height as usize);
-            config.setShowsCursor(true);
-        }
-        let on_image = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
-            let result = match unsafe { image.as_ref() } {
-                Some(img) => to_rgba(img).map_err(|e| e.to_string()),
-                None => Err(ns_error(error, "screenshot failed")),
+    let on_content = RcBlock::new(
+        move |content: *mut SCShareableContent, error: *mut NSError| {
+            let tx = tx.clone();
+            let content = match unsafe { content.as_ref() } {
+                Some(c) => c,
+                None => {
+                    let _ = tx.send(Err(ns_error(
+                        error,
+                        "no shareable content (Screen Recording permission?)",
+                    )));
+                    return;
+                }
             };
-            let _ = tx.send(result);
-        });
-        unsafe {
-            SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(&filter, &config, Some(&on_image));
-        }
-    });
+            let displays = unsafe { content.displays() };
+            let Some(display) = displays
+                .iter()
+                .find(|d| unsafe { d.displayID() } == display_id)
+            else {
+                let _ = tx.send(Err(format!("display {display_id} not found")));
+                return;
+            };
+            let filter = unsafe {
+                SCContentFilter::initWithDisplay_excludingWindows(
+                    SCContentFilter::alloc(),
+                    &display,
+                    &objc2_foundation::NSArray::new(),
+                )
+            };
+            let config = unsafe { SCStreamConfiguration::new() };
+            unsafe {
+                config.setWidth(width as usize);
+                config.setHeight(height as usize);
+                config.setShowsCursor(true);
+            }
+            let on_image = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
+                let result = match unsafe { image.as_ref() } {
+                    Some(img) => to_rgba(img).map_err(|e| e.to_string()),
+                    None => Err(ns_error(error, "screenshot failed")),
+                };
+                let _ = tx.send(result);
+            });
+            unsafe {
+                SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(
+                    &filter,
+                    &config,
+                    Some(&on_image),
+                );
+            }
+        },
+    );
     unsafe { SCShareableContent::getShareableContentWithCompletionHandler(&on_content) };
 
     rx.recv_timeout(Duration::from_secs(10))
@@ -116,7 +134,9 @@ fn to_rgba(img: &CGImage) -> Result<RgbaImage> {
     let alpha = CGImageAlphaInfo(info.bits() & CGBitmapInfo::AlphaInfoMask.bits());
     let alpha_first = matches!(
         alpha,
-        CGImageAlphaInfo::First | CGImageAlphaInfo::PremultipliedFirst | CGImageAlphaInfo::NoneSkipFirst
+        CGImageAlphaInfo::First
+            | CGImageAlphaInfo::PremultipliedFirst
+            | CGImageAlphaInfo::NoneSkipFirst
     );
     let little = info.bits() & 0x7000 == CGImageByteOrderInfo::Order32Little.0;
     let provider = CGImage::data_provider(Some(img)).ok_or_else(|| anyhow!("no image data"))?;
@@ -129,9 +149,9 @@ fn to_rgba(img: &CGImage) -> Result<RgbaImage> {
             let p = &row[x * 4..x * 4 + 4];
             // Byte order in memory -> R, G, B.
             let (r, g, b) = match (little, alpha_first) {
-                (true, true) => (p[2], p[1], p[0]),  // BGRA
-                (true, false) => (p[3], p[2], p[1]), // ABGR
-                (false, true) => (p[1], p[2], p[3]), // ARGB
+                (true, true) => (p[2], p[1], p[0]),   // BGRA
+                (true, false) => (p[3], p[2], p[1]),  // ABGR
+                (false, true) => (p[1], p[2], p[3]),  // ARGB
                 (false, false) => (p[0], p[1], p[2]), // RGBA
             };
             out.put_pixel(x as u32, y as u32, image::Rgba([r, g, b, 255]));

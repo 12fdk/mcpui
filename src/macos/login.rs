@@ -10,7 +10,11 @@ pub fn enabled() -> bool {
 pub fn set_enabled(on: bool) -> Result<(), String> {
     let service = unsafe { SMAppService::mainAppService() };
     let result = unsafe {
-        if on { service.registerAndReturnError() } else { service.unregisterAndReturnError() }
+        if on {
+            service.registerAndReturnError()
+        } else {
+            service.unregisterAndReturnError()
+        }
     };
     result.map_err(|e| e.localizedDescription().to_string())
 }

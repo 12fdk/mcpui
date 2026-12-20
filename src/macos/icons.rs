@@ -25,7 +25,7 @@ fn band(d: f32, r0: f32, r1: f32) -> f32 {
 pub fn idle() -> Icon {
     draw(|d| {
         let a = band(d, 10.0, 14.0).max(band(d, -1.0, 4.0));
-        (a > 0.0).then(|| [0, 0, 0, (a * 255.0) as u8])
+        (a > 0.0).then_some([0, 0, 0, (a * 255.0) as u8])
     })
 }
 

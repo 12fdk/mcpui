@@ -46,7 +46,12 @@ async fn require_token(State(token): State<Token>, req: Request, next: Next) -> 
 
 impl Server {
     /// Bind 127.0.0.1:`port` and serve. Errors if the port is taken.
-    pub async fn start(port: u16, token: String, state: Arc<AppState>, desktop: Arc<dyn Desktop>) -> Result<Self> {
+    pub async fn start(
+        port: u16,
+        token: String,
+        state: Arc<AppState>,
+        desktop: Arc<dyn Desktop>,
+    ) -> Result<Self> {
         let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let listener = tokio::net::TcpListener::bind(addr)
             .await
@@ -66,11 +71,15 @@ impl Server {
         );
         let app = Router::new()
             .nest_service("/mcp", mcp)
-            .layer(middleware::from_fn_with_state(Token(Arc::new(token)), require_token));
+            .layer(middleware::from_fn_with_state(
+                Token(Arc::new(token)),
+                require_token,
+            ));
 
         let shutdown = cancel.clone();
         let task = tokio::spawn(async move {
-            let serve = axum::serve(listener, app).with_graceful_shutdown(async move { shutdown.cancelled().await });
+            let serve = axum::serve(listener, app)
+                .with_graceful_shutdown(async move { shutdown.cancelled().await });
             if let Err(e) = serve.await {
                 tracing::error!("server error: {e}");
             }
@@ -84,7 +93,10 @@ impl Server {
     pub async fn stop(self) {
         self.cancel.cancel();
         let mut task = self.task;
-        if tokio::time::timeout(Duration::from_secs(2), &mut task).await.is_err() {
+        if tokio::time::timeout(Duration::from_secs(2), &mut task)
+            .await
+            .is_err()
+        {
             task.abort();
             let _ = task.await;
         }

@@ -35,7 +35,11 @@ impl Desktop for FakeDesktop {
         }])
     }
     fn capture(&self, _id: u32, width: u32, height: u32) -> Result<RgbaImage> {
-        Ok(RgbaImage::from_pixel(width, height, Rgba([40, 40, 48, 255])))
+        Ok(RgbaImage::from_pixel(
+            width,
+            height,
+            Rgba([40, 40, 48, 255]),
+        ))
     }
     fn cursor(&self) -> Result<Point> {
         Ok(Point { x: 100.0, y: 100.0 })
@@ -44,12 +48,24 @@ impl Desktop for FakeDesktop {
         self.log(format!("move {:.0},{:.0}", to.x, to.y));
         Ok(())
     }
-    fn mouse_click(&self, at: Point, button: Button, count: u8, modifiers: &[Modifier]) -> Result<()> {
-        self.log(format!("click {button:?} x{count} {modifiers:?} {:.0},{:.0}", at.x, at.y));
+    fn mouse_click(
+        &self,
+        at: Point,
+        button: Button,
+        count: u8,
+        modifiers: &[Modifier],
+    ) -> Result<()> {
+        self.log(format!(
+            "click {button:?} x{count} {modifiers:?} {:.0},{:.0}",
+            at.x, at.y
+        ));
         Ok(())
     }
     fn mouse_drag(&self, from: Point, to: Point) -> Result<()> {
-        self.log(format!("drag {:.0},{:.0} {:.0},{:.0}", from.x, from.y, to.x, to.y));
+        self.log(format!(
+            "drag {:.0},{:.0} {:.0},{:.0}",
+            from.x, from.y, to.x, to.y
+        ));
         Ok(())
     }
     fn scroll(&self, at: Point, dx: i32, dy: i32) -> Result<()> {
@@ -68,7 +84,12 @@ impl Desktop for FakeDesktop {
         self.log("release_all".into());
     }
     fn list_apps(&self) -> Result<Vec<AppInfo>> {
-        Ok(vec![AppInfo { name: "Finder".into(), bundle_id: Some("com.apple.finder".into()), pid: 1, active: true }])
+        Ok(vec![AppInfo {
+            name: "Finder".into(),
+            bundle_id: Some("com.apple.finder".into()),
+            pid: 1,
+            active: true,
+        }])
     }
     fn activate_app(&self, app: &str) -> Result<()> {
         self.log(format!("activate {app}"));

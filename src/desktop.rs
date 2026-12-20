@@ -64,7 +64,13 @@ pub trait Desktop: Send + Sync + 'static {
     fn cursor(&self) -> Result<Point>;
 
     fn mouse_move(&self, to: Point) -> Result<()>;
-    fn mouse_click(&self, at: Point, button: Button, count: u8, modifiers: &[Modifier]) -> Result<()>;
+    fn mouse_click(
+        &self,
+        at: Point,
+        button: Button,
+        count: u8,
+        modifiers: &[Modifier],
+    ) -> Result<()>;
     fn mouse_drag(&self, from: Point, to: Point) -> Result<()>;
     fn scroll(&self, at: Point, dx: i32, dy: i32) -> Result<()>;
     fn type_text(&self, text: &str) -> Result<()>;

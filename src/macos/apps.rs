@@ -30,7 +30,10 @@ pub fn list_apps() -> Vec<AppInfo> {
 fn open(args: &[&str]) -> Result<()> {
     let out = Command::new("/usr/bin/open").args(args).output()?;
     if !out.status.success() {
-        bail!("open failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "open failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
     Ok(())
 }
@@ -38,7 +41,11 @@ fn open(args: &[&str]) -> Result<()> {
 /// Bring an app to the front by bundle id or name, launching it if needed.
 pub fn activate_app(app: &str) -> Result<()> {
     let by_bundle = app.contains('.') && !app.contains(' ') && !app.ends_with(".app");
-    if by_bundle { open(&["-b", app]) } else { open(&["-a", app]) }
+    if by_bundle {
+        open(&["-b", app])
+    } else {
+        open(&["-a", app])
+    }
 }
 
 /// Open a URL, an existing file, or an app by name.
@@ -53,24 +60,34 @@ pub fn open_target(target: &str) -> Result<()> {
     }
 }
 
-fn get<'a>(dict: &'a NSDictionary<NSString, AnyObject>, key: &str) -> Option<Retained<AnyObject>> {
+fn get(dict: &NSDictionary<NSString, AnyObject>, key: &str) -> Option<Retained<AnyObject>> {
     dict.objectForKey(&NSString::from_str(key))
 }
 
 fn string(dict: &NSDictionary<NSString, AnyObject>, key: &str) -> Option<String> {
-    get(dict, key)?.downcast::<NSString>().ok().map(|s| s.to_string())
+    get(dict, key)?
+        .downcast::<NSString>()
+        .ok()
+        .map(|s| s.to_string())
 }
 
 fn number(dict: &NSDictionary<NSString, AnyObject>, key: &str) -> Option<f64> {
-    get(dict, key)?.downcast::<NSNumber>().ok().map(|n| n.doubleValue())
+    get(dict, key)?
+        .downcast::<NSNumber>()
+        .ok()
+        .map(|n| n.doubleValue())
 }
 
 /// Normal (layer 0) on-screen windows, front to back.
 pub fn list_windows(app: Option<&str>) -> Vec<WindowInfo> {
-    let options = CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
-    let Some(list) = CGWindowListCopyWindowInfo(options, 0) else { return Vec::new() };
+    let options =
+        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
+    let Some(list) = CGWindowListCopyWindowInfo(options, 0) else {
+        return Vec::new();
+    };
     // CFArray of CFDictionary is toll-free bridged to NSArray of NSDictionary.
-    let list: &NSArray<AnyObject> = unsafe { &*(&*list as *const CFArray as *const NSArray<AnyObject>) };
+    let list: &NSArray<AnyObject> =
+        unsafe { &*(&*list as *const CFArray as *const NSArray<AnyObject>) };
     let mut out = Vec::new();
     for item in list.iter() {
         let dict: &NSDictionary<NSString, AnyObject> =
@@ -84,7 +101,9 @@ pub fn list_windows(app: Option<&str>) -> Vec<WindowInfo> {
         {
             continue;
         }
-        let Some(bounds) = get(dict, "kCGWindowBounds") else { continue };
+        let Some(bounds) = get(dict, "kCGWindowBounds") else {
+            continue;
+        };
         let bounds: &NSDictionary<NSString, AnyObject> =
             unsafe { &*(Retained::as_ptr(&bounds) as *const NSDictionary<NSString, AnyObject>) };
         out.push(WindowInfo {

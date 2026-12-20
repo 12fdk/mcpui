@@ -20,7 +20,11 @@ impl MacDesktop {
     }
 
     fn need(p: Permission) -> Result<()> {
-        if p.granted() { Ok(()) } else { Err(anyhow!("permission missing: {}", p.label())) }
+        if p.granted() {
+            Ok(())
+        } else {
+            Err(anyhow!("permission missing: {}", p.label()))
+        }
     }
 
     fn allowed(&self) -> impl Fn() -> bool + '_ {
@@ -43,7 +47,13 @@ impl Desktop for MacDesktop {
         Self::need(Permission::Accessibility)?;
         input::mouse_move(to)
     }
-    fn mouse_click(&self, at: Point, button: Button, count: u8, modifiers: &[Modifier]) -> Result<()> {
+    fn mouse_click(
+        &self,
+        at: Point,
+        button: Button,
+        count: u8,
+        modifiers: &[Modifier],
+    ) -> Result<()> {
         Self::need(Permission::Accessibility)?;
         input::mouse_click(at, button, count, modifiers)
     }

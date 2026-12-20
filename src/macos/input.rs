@@ -32,7 +32,8 @@ fn cg(p: Point) -> CGPoint {
 }
 
 fn mouse_event(ty: CGEventType, p: Point, button: CGMouseButton) -> Result<CFRetained<CGEvent>> {
-    CGEvent::new_mouse_event(source().as_deref(), ty, cg(p), button).ok_or_else(|| anyhow!("cannot create mouse event"))
+    CGEvent::new_mouse_event(source().as_deref(), ty, cg(p), button)
+        .ok_or_else(|| anyhow!("cannot create mouse event"))
 }
 
 fn flags(mods: &[Modifier]) -> CGEventFlags {
@@ -54,16 +55,32 @@ pub fn cursor() -> Result<Point> {
 }
 
 pub fn mouse_move(to: Point) -> Result<()> {
-    post(&mouse_event(CGEventType::MouseMoved, to, CGMouseButton::Left)?);
+    post(&mouse_event(
+        CGEventType::MouseMoved,
+        to,
+        CGMouseButton::Left,
+    )?);
     sleep(STEP);
     Ok(())
 }
 
 pub fn mouse_click(at: Point, button: Button, count: u8, mods: &[Modifier]) -> Result<()> {
     let (down, up, b) = match button {
-        Button::Left => (CGEventType::LeftMouseDown, CGEventType::LeftMouseUp, CGMouseButton::Left),
-        Button::Right => (CGEventType::RightMouseDown, CGEventType::RightMouseUp, CGMouseButton::Right),
-        Button::Middle => (CGEventType::OtherMouseDown, CGEventType::OtherMouseUp, CGMouseButton::Center),
+        Button::Left => (
+            CGEventType::LeftMouseDown,
+            CGEventType::LeftMouseUp,
+            CGMouseButton::Left,
+        ),
+        Button::Right => (
+            CGEventType::RightMouseDown,
+            CGEventType::RightMouseUp,
+            CGMouseButton::Right,
+        ),
+        Button::Middle => (
+            CGEventType::OtherMouseDown,
+            CGEventType::OtherMouseUp,
+            CGMouseButton::Center,
+        ),
     };
     mouse_move(at)?;
     sleep(STEP * 2);
@@ -82,7 +99,11 @@ pub fn mouse_click(at: Point, button: Button, count: u8, mods: &[Modifier]) -> R
 
 pub fn mouse_drag(from: Point, to: Point, allowed: &dyn Fn() -> bool) -> Result<()> {
     mouse_move(from)?;
-    post(&mouse_event(CGEventType::LeftMouseDown, from, CGMouseButton::Left)?);
+    post(&mouse_event(
+        CGEventType::LeftMouseDown,
+        from,
+        CGMouseButton::Left,
+    )?);
     sleep(STEP * 4);
     let steps = 24;
     let mut last = from;
@@ -93,12 +114,23 @@ pub fn mouse_drag(from: Point, to: Point, allowed: &dyn Fn() -> bool) -> Result<
             break;
         }
         let t = i as f64 / steps as f64;
-        last = Point { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
-        post(&mouse_event(CGEventType::LeftMouseDragged, last, CGMouseButton::Left)?);
+        last = Point {
+            x: from.x + (to.x - from.x) * t,
+            y: from.y + (to.y - from.y) * t,
+        };
+        post(&mouse_event(
+            CGEventType::LeftMouseDragged,
+            last,
+            CGMouseButton::Left,
+        )?);
         sleep(STEP);
     }
     // Always let go of the button.
-    post(&mouse_event(CGEventType::LeftMouseUp, last, CGMouseButton::Left)?);
+    post(&mouse_event(
+        CGEventType::LeftMouseUp,
+        last,
+        CGMouseButton::Left,
+    )?);
     if interrupted {
         bail!("interrupted: control stopped or user took over");
     }
@@ -108,15 +140,23 @@ pub fn mouse_drag(from: Point, to: Point, allowed: &dyn Fn() -> bool) -> Result<
 pub fn scroll(at: Point, dx: i32, dy: i32) -> Result<()> {
     mouse_move(at)?;
     // CG: positive wheel1 scrolls up, positive wheel2 scrolls left.
-    let ev = CGEvent::new_scroll_wheel_event2(source().as_deref(), CGScrollEventUnit::Line, 2, -dy, -dx, 0)
-        .ok_or_else(|| anyhow!("cannot create scroll event"))?;
+    let ev = CGEvent::new_scroll_wheel_event2(
+        source().as_deref(),
+        CGScrollEventUnit::Line,
+        2,
+        -dy,
+        -dx,
+        0,
+    )
+    .ok_or_else(|| anyhow!("cannot create scroll event"))?;
     post(&ev);
     sleep(STEP);
     Ok(())
 }
 
 fn key_event(code: u16, down: bool, f: CGEventFlags) -> Result<CFRetained<CGEvent>> {
-    let ev = CGEvent::new_keyboard_event(source().as_deref(), code, down).ok_or_else(|| anyhow!("cannot create key event"))?;
+    let ev = CGEvent::new_keyboard_event(source().as_deref(), code, down)
+        .ok_or_else(|| anyhow!("cannot create key event"))?;
     CGEvent::set_flags(Some(&ev), f);
     Ok(ev)
 }
@@ -136,7 +176,13 @@ pub fn type_text(text: &str, allowed: &dyn Fn() -> bool) -> Result<()> {
         for chunk in buf.chunks(16) {
             for down in [true, false] {
                 let ev = key_event(0, down, CGEventFlags::empty())?;
-                unsafe { CGEvent::keyboard_set_unicode_string(Some(&ev), chunk.len() as _, chunk.as_ptr()) };
+                unsafe {
+                    CGEvent::keyboard_set_unicode_string(
+                        Some(&ev),
+                        chunk.len() as _,
+                        chunk.as_ptr(),
+                    )
+                };
                 post(&ev);
             }
             sleep(STEP);
@@ -207,7 +253,12 @@ pub fn key_press(combo: &KeyCombo) -> Result<()> {
 
 /// Release modifier keys and mouse buttons that are still down.
 pub fn release_all() {
-    for m in [Modifier::Cmd, Modifier::Shift, Modifier::Option, Modifier::Control] {
+    for m in [
+        Modifier::Cmd,
+        Modifier::Shift,
+        Modifier::Option,
+        Modifier::Control,
+    ] {
         if let Ok(ev) = key_event(modifier_code(m), false, CGEventFlags::empty()) {
             post(&ev);
         }
