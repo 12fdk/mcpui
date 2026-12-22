@@ -3,10 +3,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use anyhow::Context;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use tao::event::{Event, StartCause};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
 use tray_icon::menu::{
     CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
@@ -15,6 +16,7 @@ use tray_icon::{TrayIcon, TrayIconBuilder};
 
 use super::desktop::MacDesktop;
 use super::permissions::{self, Permission};
+use super::update::{self, Version};
 use super::{icons, keychain, login, takeover};
 use crate::activity::Activity;
 use crate::config::Config;
@@ -24,10 +26,24 @@ use crate::state::{AppState, idle_expired};
 
 const RECENT: usize = 10;
 const TICK: Duration = Duration::from_secs(2);
+const UPDATE_CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 enum UserEvent {
     Menu(MenuEvent),
     HotKey(GlobalHotKeyEvent),
+    UpdateChecked {
+        manual: bool,
+        latest: anyhow::Result<Version>,
+    },
+    UpdateStaged(anyhow::Result<()>),
+}
+
+enum Update {
+    /// Not checked yet, or no newer version found.
+    None,
+    Checking,
+    Available(Version),
+    Installing(Version),
 }
 
 struct Items {
@@ -42,6 +58,7 @@ struct Items {
     recent: Vec<MenuItem>,
     open_log: MenuItem,
     login: CheckMenuItem,
+    update: MenuItem,
     quit: MenuItem,
 }
 
@@ -54,6 +71,9 @@ struct Controller {
     tray: TrayIcon,
     items: Items,
     note: Option<String>,
+    proxy: EventLoopProxy<UserEvent>,
+    update: Update,
+    last_update_check: Option<Instant>,
 }
 
 pub fn run() -> ! {
@@ -79,6 +99,7 @@ pub fn run() -> ! {
         tracing::error!("cannot register stop hotkey: {e}");
     }
 
+    let proxy = event_loop.create_proxy();
     let mut ctl: Option<Controller> = None;
     event_loop.run(move |event, _, flow| {
         let _ = &hotkeys; // keep the hotkey registered for the life of the loop
@@ -86,7 +107,7 @@ pub fn run() -> ! {
         match event {
             // The tray must be created after the event loop has started.
             Event::NewEvents(StartCause::Init) => {
-                let c = Controller::new();
+                let c = Controller::new(proxy.clone());
                 c.first_launch_prompts();
                 ctl = Some(c);
             }
@@ -112,6 +133,16 @@ pub fn run() -> ! {
                     c.stop("hotkey ⌃⌥⌘S");
                 }
             }
+            Event::UserEvent(UserEvent::UpdateChecked { manual, latest }) => {
+                if let Some(c) = ctl.as_mut() {
+                    c.on_update_checked(manual, latest);
+                }
+            }
+            Event::UserEvent(UserEvent::UpdateStaged(result)) => {
+                if let Some(c) = ctl.as_mut() {
+                    c.on_update_staged(result);
+                }
+            }
             Event::LoopDestroyed => {
                 if let Some(c) = ctl.as_mut() {
                     c.stop("app exit");
@@ -124,7 +155,7 @@ pub fn run() -> ! {
 }
 
 impl Controller {
-    fn new() -> Self {
+    fn new(proxy: EventLoopProxy<UserEvent>) -> Self {
         let cfg = Config::load();
         let log = dirs::home_dir().map(|h| h.join("Library/Logs/MCPUI/activity.log"));
         let state = Arc::new(AppState::new(Activity::new(log)));
@@ -151,6 +182,7 @@ impl Controller {
             recent: (0..RECENT).map(|_| item("", false)).collect(),
             open_log: item("Open activity log", true),
             login: CheckMenuItem::new("Launch at login", true, login::enabled(), None),
+            update: item("Check for updates", true),
             quit: item("Quit MCPUI", true),
         };
         let recent = Submenu::new("Recent activity", true);
@@ -174,6 +206,7 @@ impl Controller {
             &recent,
             &items.open_log,
             &items.login,
+            &items.update,
             &sep(),
             &items.quit,
         ])
@@ -195,6 +228,9 @@ impl Controller {
             tray,
             items,
             note: None,
+            proxy,
+            update: Update::None,
+            last_update_check: None,
         };
         c.listen();
         c.refresh();
@@ -216,6 +252,71 @@ impl Controller {
             self.cfg.idle_timeout(),
         ) {
             self.stop(&format!("idle for {} min", self.cfg.idle_minutes));
+        }
+        if self
+            .last_update_check
+            .is_none_or(|t| t.elapsed() >= UPDATE_CHECK_EVERY)
+        {
+            self.check_for_update(false);
+        }
+        self.refresh();
+    }
+
+    fn check_for_update(&mut self, manual: bool) {
+        if !matches!(self.update, Update::None) {
+            return;
+        }
+        self.update = Update::Checking;
+        self.last_update_check = Some(Instant::now());
+        let proxy = self.proxy.clone();
+        self.rt.spawn_blocking(move || {
+            let latest = update::latest();
+            let _ = proxy.send_event(UserEvent::UpdateChecked { manual, latest });
+        });
+    }
+
+    fn on_update_checked(&mut self, manual: bool, latest: anyhow::Result<Version>) {
+        self.update = Update::None;
+        match latest {
+            Ok(v) if v > Version::current() => self.update = Update::Available(v),
+            Ok(_) if manual => self.note = Some("MCPUI is up to date".into()),
+            Ok(_) => {}
+            Err(e) => {
+                tracing::warn!("update check: {e:#}");
+                if manual {
+                    self.note = Some(format!("Update check failed: {e:#}"));
+                }
+            }
+        }
+        self.refresh();
+    }
+
+    /// Download and verify in the background; control stays as it is until the swap.
+    fn install_update(&mut self, v: Version) {
+        let Some(bundle) = update::bundle() else {
+            self.note = Some("Update failed: not running from MCPUI.app".into());
+            return;
+        };
+        self.update = Update::Installing(v);
+        let proxy = self.proxy.clone();
+        self.rt.spawn_blocking(move || {
+            let _ = proxy.send_event(UserEvent::UpdateStaged(update::stage(v, &bundle)));
+        });
+    }
+
+    fn on_update_staged(&mut self, result: anyhow::Result<()>) {
+        let swapped = result.and_then(|()| {
+            self.stop("update");
+            update::swap(&update::bundle().context("not running from MCPUI.app")?)
+        });
+        match swapped {
+            Ok(()) => restart(),
+            Err(e) => {
+                tracing::error!("update: {e:#}");
+                self.note = Some(format!("Update failed: {e:#}"));
+                // Check again on the next click: there may be a newer release by then.
+                self.update = Update::None;
+            }
         }
         self.refresh();
     }
@@ -267,6 +368,11 @@ impl Controller {
                 self.note = Some(format!("Launch at login: {e}"));
             }
             self.items.login.set_checked(login::enabled());
+        } else if id == i.update.id() {
+            match self.update {
+                Update::Available(v) => self.install_update(v),
+                _ => self.check_for_update(true),
+            }
         } else if id == i.restart.id() {
             self.stop("restart");
             restart();
@@ -361,6 +467,15 @@ impl Controller {
         // Every 2 s tick: picks up changes made in System Settings › Login Items.
         i.login.set_checked(login::enabled());
 
+        let (text, clickable) = match self.update {
+            Update::None => (format!("Check for updates ({})", Version::current()), true),
+            Update::Checking => ("Checking for updates…".into(), false),
+            Update::Available(v) => (format!("⬆️ Update to {v} and restart"), true),
+            Update::Installing(v) => (format!("Downloading {v}…"), false),
+        };
+        i.update.set_text(text);
+        i.update.set_enabled(clickable);
+
         for (p, item) in &i.perms {
             if p.granted() {
                 item.set_text(format!("✅ {}", p.label()));
@@ -389,13 +504,10 @@ impl Controller {
     }
 }
 
-/// Relaunch the app (Screen Recording grants only apply after a restart).
+/// Relaunch the app (after an update, or because Screen Recording grants only
+/// apply after a restart).
 fn restart() {
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(bundle) = exe
-            .ancestors()
-            .find(|p| p.extension().is_some_and(|e| e == "app"))
-    {
+    if let Some(bundle) = update::bundle() {
         let _ = std::process::Command::new("/bin/sh")
             .arg("-c")
             .arg("sleep 1; /usr/bin/open \"$0\"")

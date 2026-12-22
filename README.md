@@ -33,6 +33,16 @@ inference router and no HUD).
    again for each client.
 4. Press **Run**. The icon turns red while control is on.
 
+## Updates
+
+MCPUI looks for a new [GitHub release](https://github.com/12fdk/mcpui/releases)
+at launch and every 6 hours. **Check for updates** in the menu does it at once.
+When there is a new version, the item changes to **Update to X and restart**.
+Nothing is installed until you click it. MCPUI then downloads the DMG, checks
+that it is signed by the same developer, replaces itself and restarts in Stop.
+
+Version 0.1.4 and older cannot update themselves: install the DMG by hand once.
+
 ## Security
 
 While control is on, the agent can do anything you can do with a mouse and
