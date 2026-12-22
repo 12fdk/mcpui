@@ -24,7 +24,7 @@ Results are in issues #1–#10. Release: `make release` (see Packaging)
 | 3 | Token | **Persistent, stored in the macOS Keychain.** The menu has "Copy Claude Code setup command", "Copy OpenCode setup command" and "Reset token". |
 | 4 | Tools | Screenshot, mouse, keyboard **and** extras (displays, apps/windows, open, clipboard). |
 | 5 | Safety | Global stop hotkey, a menu-bar icon that shows when control is active, auto-stop on idle, and an activity log. |
-| 6 | Stop | **Stop closes the listener completely** (the port is closed). The app always launches in Stop. |
+| 6 | Stop | **Stop refuses every tool call, but clients stay connected.** The port is open from launch to Quit (changed 2026-12-22, because OpenCode reports an error and does not retry when the port is closed). The app always launches in Stop. |
 | 7 | Packaging | **Developer ID signed + notarized DMG**, dragged into `/Applications`. |
 | 8 | Build host | **Built locally on the Mac** with a script. No CI release pipeline. |
 | 9 | Permissions | Prompt on first launch. The menu shows ✅/❌ for each permission with "Grant…" links, and **Run is disabled until both are granted**. |
@@ -50,10 +50,10 @@ Developer ID (ad-hoc builds lose their grants on every rebuild).
 │  main thread: AppKit event loop                    background thread: tokio runtime  │
 │  ┌──────────────────────────────┐   commands      ┌──────────────────────────────┐   │
 │  │ tray (tray-icon + muda)      │ ──────────────▶ │ server controller            │   │
-│  │  ● Run / ■ Stop              │   Run / Stop    │  Run:  bind 127.0.0.1:PORT   │   │
-│  │  Permissions ✅/❌ Grant…     │                 │  Stop: cancel token →        │   │
-│  │  Copy setup command          │ ◀────────────── │        listener + sessions   │   │
-│  │  Reset token                 │  state/events   │        dropped               │   │
+│  │  ● Run / ■ Stop              │   Run / Stop    │  Launch: bind 127.0.0.1:PORT │   │
+│  │  Permissions ✅/❌ Grant…     │                 │  Run / Stop: enabled flag    │   │
+│  │  Copy setup command          │ ◀────────────── │  Quit: cancel token → drops  │   │
+│  │  Reset token                 │  state/events   │        listener + sessions   │   │
 │  │  Recent activity (last 10)   │                 │                              │   │
 │  │  Launch at login             │                 │ axum + rmcp (Streamable HTTP)│   │
 │  │  Quit                        │                 │  middleware: bearer token,   │   │
@@ -111,24 +111,27 @@ to handle Retina scale or multi-display offsets.
 | `open` | app name/path, file path or URL | ok |
 | `clipboard_get` / `clipboard_set` | text | text / ok |
 
-Errors are explicit: `control is stopped` (does not happen in practice, since
-Stop closes the port), `user is active, retry in Ns`,
+Errors are explicit: `control is stopped by the user` (every tool, in Stop),
+`user is active, retry in Ns`,
 `permission missing: <name>`.
 
 ### Lifecycle and safety
 
-- **Launch:** Stop state with the idle icon. On first launch the app asks for
+- **Launch:** binds `127.0.0.1:<port>` in the Stop state with the idle icon.
+  Clients can connect and list tools, but every tool call is refused. On first launch the app asks for
   Accessibility and Screen Recording. Run is greyed out until both are ✅.
-- **Run:** binds `127.0.0.1:<port>` (if the bind fails, the menu shows the
-  error), sets `enabled = true` and the icon turns red.
+- **Run:** sets `enabled = true` and the icon turns red. If the bind failed at
+  launch, the menu shows the error and Run tries again.
 - **Stop:** sets `enabled = false` first, so in-flight tool calls bail out
-  before posting more events. It then cancels the server, which drops the
-  listener and every MCP session, and releases any held mouse buttons and
-  modifier keys.
+  before posting more events and return no result. It then releases any held
+  mouse buttons and modifier keys. The port stays open.
+- **No MCP sessions** (`with_legacy_session_mode(false)`): rmcp ends a session
+  after 5 idle minutes, and a client can wait in Stop for hours.
+- **Reset token:** restarts the server, so the old token stops working at once.
 - **Triggers for Stop:** the menu, the global hotkey **⌃⌥⌘S** (Carbon
   `RegisterEventHotKey` via `global-hotkey`, which needs no permission), and
   auto-stop after 15 min without a tool call.
-- **Quit:** does Stop, then exits. Because control lives in this process,
+- **Quit:** does Stop, closes the listener, then exits. Because control lives in this process,
   nothing is left running after it is gone.
 - **Takeover:** while you are using the mouse or keyboard (and for 3 s after),
   input tools are refused. Screenshot and read-only tools still work.

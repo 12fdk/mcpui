@@ -225,7 +225,38 @@ async fn tools_work_and_map_coordinates() {
 }
 
 #[tokio::test]
-async fn stop_closes_the_port() {
+async fn stopped_clients_can_connect_but_not_use_any_tool() {
+    let mut h = Harness::new().await;
+    h.state.set_enabled(false);
+    h.initialize().await;
+
+    let list = h.rpc(2, "tools/list", json!({})).await;
+    let tools = list["result"]["tools"].as_array().unwrap().clone();
+    assert_eq!(tools.len(), 15);
+    // Every argument any tool needs; tools ignore the ones they do not know.
+    let args = json!({"x": 1, "y": 1, "from_x": 1, "from_y": 1, "to_x": 2, "to_y": 2,
+                      "text": "hej", "keys": "return", "app": "Finder", "target": "Finder"});
+    for (n, tool) in tools.iter().enumerate() {
+        let name = tool["name"].as_str().unwrap();
+        let r = h.call(10 + n as u64, name, args.clone()).await;
+        assert_eq!(r["isError"], true, "{name}: {r}");
+        assert!(text(&r).contains("control is stopped"), "{name}: {r}");
+    }
+    assert!(h.fake.calls.lock().unwrap().is_empty());
+
+    // Run: works without a reconnect, and there is no session that can expire.
+    // Stop: refused again.
+    assert!(h.session.is_none());
+    h.state.set_enabled(true);
+    assert_eq!(text(&h.call(50, "mouse_move", args.clone()).await), "ok");
+    h.state.set_enabled(false);
+    let r = h.call(51, "screenshot", json!({})).await;
+    assert_eq!(r["isError"], true, "{r}");
+    h.srv.stop().await;
+}
+
+#[tokio::test]
+async fn server_stop_closes_the_port() {
     let mut h = Harness::new().await;
     h.initialize().await;
     let addr = h.srv.addr;

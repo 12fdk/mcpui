@@ -100,6 +100,7 @@ pub fn run() -> ! {
                     && c.on_menu(&e.id)
                 {
                     c.stop("quit");
+                    c.close();
                     *flow = ControlFlow::Exit;
                 }
             }
@@ -107,7 +108,6 @@ pub fn run() -> ! {
                 if e.id == stop_key.id()
                     && e.state == HotKeyState::Pressed
                     && let Some(c) = ctl.as_mut()
-                    && c.server.is_some()
                 {
                     c.stop("hotkey ⌃⌥⌘S");
                 }
@@ -115,6 +115,7 @@ pub fn run() -> ! {
             Event::LoopDestroyed => {
                 if let Some(c) = ctl.as_mut() {
                     c.stop("app exit");
+                    c.close();
                 }
             }
             _ => {}
@@ -195,6 +196,7 @@ impl Controller {
             items,
             note: None,
         };
+        c.listen();
         c.refresh();
         c
     }
@@ -209,7 +211,7 @@ impl Controller {
 
     fn tick(&mut self) {
         if idle_expired(
-            self.server.is_some(),
+            self.state.enabled(),
             self.state.idle_for(),
             self.cfg.idle_timeout(),
         ) {
@@ -241,12 +243,16 @@ impl Controller {
             });
         } else if id == i.reset_token.id() {
             keychain::reset_token();
-            if self.server.is_some() {
-                // Restart so the old token stops working at once.
-                self.stop("token reset");
-                self.start();
+            // Restart the server so the old token stops working at once.
+            let running = self.state.enabled();
+            self.stop("token reset");
+            self.close();
+            if self.listen() {
+                if running {
+                    self.start();
+                }
+                self.note = Some("Token reset — copy the setup command again".into());
             }
-            self.note = Some("Token reset — copy the setup command again".into());
         } else if id == i.open_log.id() {
             if let Some(p) = self.state.activity.log_path() {
                 let _ = std::fs::OpenOptions::new()
@@ -271,9 +277,10 @@ impl Controller {
         false
     }
 
-    fn start(&mut self) {
-        if self.server.is_some() || !permissions::all_granted() {
-            return;
+    /// Open the port, so clients can connect. Tools stay refused until Run.
+    fn listen(&mut self) -> bool {
+        if self.server.is_some() {
+            return true;
         }
         let token = keychain::token();
         let desktop: Arc<dyn Desktop> = self.desktop.clone();
@@ -285,27 +292,44 @@ impl Controller {
         )) {
             Ok(server) => {
                 self.server = Some(server);
-                self.state.set_enabled(true);
-                self.note = None;
-                if !takeover::start(self.state.clone()) {
-                    self.note = Some("Takeover detection unavailable (see log)".into());
-                }
-                self.state.activity.record("— control started —");
+                true
             }
-            Err(e) => self.note = Some(format!("Could not start: {e:#}")),
+            Err(e) => {
+                self.note = Some(format!("Could not start: {e:#}"));
+                false
+            }
         }
+    }
+
+    /// Close the port and all connections.
+    fn close(&mut self) {
+        if let Some(server) = self.server.take() {
+            self.rt.block_on(server.stop());
+        }
+    }
+
+    /// Run: let connected clients use the tools. Retries the port if it was taken.
+    fn start(&mut self) {
+        if self.state.enabled() || !permissions::all_granted() || !self.listen() {
+            return;
+        }
+        self.state.set_enabled(true);
+        self.note = None;
+        if !takeover::start(self.state.clone()) {
+            self.note = Some("Takeover detection unavailable (see log)".into());
+        }
+        self.state.activity.record("— control started —");
         self.refresh();
     }
 
-    /// Stop control: refuse new input first, release held keys and buttons, then
-    /// close the port and all sessions.
+    /// Stop control: refuse every tool call first, then release held keys and
+    /// buttons. Clients stay connected.
     fn stop(&mut self, reason: &str) {
-        let Some(server) = self.server.take() else {
+        if !self.state.enabled() {
             return;
-        };
+        }
         self.state.set_enabled(false);
         self.desktop.release_all();
-        self.rt.block_on(server.stop());
         self.state
             .activity
             .record(format!("— control stopped ({reason}) —"));
@@ -313,7 +337,7 @@ impl Controller {
     }
 
     fn refresh(&mut self) {
-        let running = self.server.is_some();
+        let running = self.state.enabled();
         let perms_ok = permissions::all_granted();
         let i = &self.items;
 
