@@ -32,6 +32,7 @@ Results are in issues #1–#10. Release: `make release` (see Packaging)
 | 11 | Login item | Menu toggle "Launch at login", **off by default** (SMAppService). |
 | 12 | Takeover | When you use the mouse or keyboard yourself, agent input is **paused for ~3 s** and tool calls get "user is active, retry". Control stays on. |
 | 13 | Repo | GitHub **`12fdk/mcpui`**, public since 2026-12-20 (it was private before). Tasks go in issues, work goes on feature branches. |
+| 14 | Updates | **Check GitHub releases at launch, every 6 h and from the menu; install only on a click** (added 2026-12-22). Never silent, because the app controls the Mac. |
 
 ## Why it is one process
 
@@ -83,6 +84,7 @@ Developer ID (ad-hoc builds lose their grants on every rebuild).
 | `control/clipboard.rs` | Reads and writes NSPasteboard text (`arboard`). |
 | `permissions.rs` | `AXIsProcessTrustedWithOptions` (prompt), `CGPreflightScreenCaptureAccess` / `CGRequestScreenCaptureAccess`, and deep links into the right System Settings panes. |
 | `takeover.rs` | A listen-only CGEventTap for mouse and keyboard. An event without our marker sets `user_active_until = now + 3s`. |
+| `macos/update.rs` | Self-update with `curl`, `hdiutil`, `ditto` and `codesign`. The downloaded app must match our Developer ID requirement (team `9643M8PZU4`, bundle id) and the expected version before it replaces the bundle. Needs the release tag `vX.Y.Z` and the asset name `MCPUI-X.Y.Z.dmg`. |
 | `token.rs` | Creates a 32-byte random token (base64url) and stores and reads it in the Keychain (`security-framework`, service `dk.12f.mcpui`). |
 | `activity.rs` | An in-memory ring buffer (last 50, last 10 shown in the menu) plus an append-only log at `~/Library/Logs/MCPUI/activity.log`. Text typed by the agent is logged as its length only, never its content. |
 | `config.rs` | Port (default **47821**), idle timeout (default **15 min**), hotkey. Kept in `~/Library/Application Support/MCPUI/config.toml`, and the defaults work without the file. |
@@ -133,6 +135,8 @@ Errors are explicit: `control is stopped by the user` (every tool, in Stop),
   auto-stop after 15 min without a tool call.
 - **Quit:** does Stop, closes the listener, then exits. Because control lives in this process,
   nothing is left running after it is gone.
+- **Update:** the download and check run in the background and control stays as
+  it is. Then the app does Stop, swaps the bundle and relaunches (in Stop).
 - **Takeover:** while you are using the mouse or keyboard (and for 3 s after),
   input tools are refused. Screenshot and read-only tools still work.
 
