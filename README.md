@@ -20,6 +20,9 @@ inference router and no HUD).
   after 15 minutes without a tool call
 - Logs every action at `~/Library/Logs/MCPUI/activity.log`; typed text and
   clipboard contents are never logged
+- **Launch at login** toggle (off by default)
+- Self-update from GitHub releases: checks at launch, every 6 hours, or from the
+  menu; install only on a click
 
 ## Install
 
