@@ -1,7 +1,7 @@
 # MCPUI
 
-A macOS menu-bar app, written in Rust, that lets a local Claude Code agent
-control this Mac (screen, mouse, keyboard) over MCP. **You decide when control
+A macOS menu-bar app, written in Rust, that lets a local Claude Code or OpenCode
+agent control this Mac (screen, mouse, keyboard) over MCP. **You decide when control
 is on:** the menu has Run and Stop, the app always starts in Stop, and Quit
 ends all control.
 
@@ -19,9 +19,9 @@ Results are in issues #1–#10. Release: `make release` (see Packaging)
 
 | # | Topic | Decision |
 |---|---|---|
-| 1 | Client | **Claude Code on the same Mac.** Claude Desktop and remote agents are out of scope. |
+| 1 | Client | **Claude Code or OpenCode on the same Mac** (OpenCode added 2026-12-22). Claude Desktop and remote agents are out of scope. |
 | 2 | Transport | **MCP Streamable HTTP on `127.0.0.1` only** (never `0.0.0.0`/`::`), with a bearer token. |
-| 3 | Token | **Persistent, stored in the macOS Keychain.** The menu has "Copy Claude Code setup command" and "Reset token". |
+| 3 | Token | **Persistent, stored in the macOS Keychain.** The menu has "Copy Claude Code setup command", "Copy OpenCode setup command" and "Reset token". |
 | 4 | Tools | Screenshot, mouse, keyboard **and** extras (displays, apps/windows, open, clipboard). |
 | 5 | Safety | Global stop hotkey, a menu-bar icon that shows when control is active, auto-stop on idle, and an activity log. |
 | 6 | Stop | **Stop closes the listener completely** (the port is closed). The app always launches in Stop. |
@@ -189,6 +189,14 @@ marked `org.nspasteboard.ConcealedType` (clipboard-history apps skip it) and
  claude mcp remove --scope user mcpui 2>/dev/null; \
 claude mcp add --transport http --scope user mcpui http://127.0.0.1:47821/mcp \
   --header "Authorization: Bearer <token>"
+```
+
+"Copy OpenCode setup command" copies this in the same way (`mcp add` replaces
+an old entry, checked with opencode 2.5.1):
+
+```
+ opencode mcp add --global mcpui --url http://127.0.0.1:47821/mcp \
+  --header "Authorization=Bearer <token>"
 ```
 
 ## Working in this repo

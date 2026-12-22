@@ -37,6 +37,7 @@ struct Items {
     perms: Vec<(Permission, MenuItem)>,
     restart: MenuItem,
     copy_setup: MenuItem,
+    copy_opencode_setup: MenuItem,
     reset_token: MenuItem,
     recent: Vec<MenuItem>,
     open_log: MenuItem,
@@ -144,6 +145,7 @@ impl Controller {
                 .collect(),
             restart: item("Restart MCPUI (after granting)", false),
             copy_setup: item("Copy Claude Code setup command", true),
+            copy_opencode_setup: item("Copy OpenCode setup command", true),
             reset_token: item("Reset token", true),
             recent: (0..RECENT).map(|_| item("", false)).collect(),
             open_log: item("Open activity log", true),
@@ -165,6 +167,7 @@ impl Controller {
             &items.restart,
             &sep(),
             &items.copy_setup,
+            &items.copy_opencode_setup,
             &items.reset_token,
             &sep(),
             &recent,
@@ -224,8 +227,13 @@ impl Controller {
             self.start();
         } else if id == i.stop.id() {
             self.stop("menu");
-        } else if id == i.copy_setup.id() {
-            let cmd = self.cfg.setup_command(&keychain::token());
+        } else if id == i.copy_setup.id() || id == i.copy_opencode_setup.id() {
+            let token = keychain::token();
+            let cmd = if id == i.copy_setup.id() {
+                self.cfg.setup_command(&token)
+            } else {
+                self.cfg.opencode_setup_command(&token)
+            };
             self.note = Some(if copy_secret(&cmd) {
                 "Setup command copied — paste it in a terminal".into()
             } else {

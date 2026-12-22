@@ -1,7 +1,7 @@
 # MCPUI
 
-A macOS menu-bar app that lets Claude Code on the same Mac see the screen and
-use the mouse and keyboard over MCP. You decide when that is allowed: it
+A macOS menu-bar app that lets Claude Code or OpenCode on the same Mac see the
+screen and use the mouse and keyboard over MCP. You decide when that is allowed: it
 starts in **Stop**, you press **Run**, and **Stop**, **⌃⌥⌘S** or **Quit** end it.
 
 MCPUI is built with inspiration from
@@ -25,9 +25,10 @@ inference router and no HUD).
 2. Start MCPUI. macOS asks for **Accessibility** and **Screen Recording**:
    allow both. To grant one later, use the ❌ items in the menu. After you
    grant Screen Recording, use "Restart MCPUI".
-3. In the menu, click **Copy Claude Code setup command** and paste it in a
-   terminal. You only do this once. If the token leaks, use **Reset token**
-   and copy the setup command again.
+3. In the menu, click **Copy Claude Code setup command** or **Copy OpenCode
+   setup command** and paste it in a terminal. You only do this once per
+   client. If the token leaks, use **Reset token** and copy the setup command
+   again for each client.
 4. Press **Run**. The icon turns red while control is on.
 
 ## Security
