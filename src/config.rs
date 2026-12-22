@@ -58,6 +58,14 @@ impl Config {
             self.url()
         )
     }
+
+    /// The same for OpenCode. `mcp add` replaces an old entry by itself.
+    pub fn opencode_setup_command(&self, token: &str) -> String {
+        format!(
+            " opencode mcp add --global mcpui --url {} --header \"Authorization=Bearer {token}\"",
+            self.url()
+        )
+    }
 }
 
 #[cfg(test)]
@@ -69,5 +77,13 @@ mod tests {
             cmd.starts_with(" claude mcp remove --scope user mcpui 2>/dev/null; claude mcp add ")
         );
         assert!(cmd.ends_with("http://127.0.0.1:47821/mcp --header \"Authorization: Bearer T\""));
+    }
+
+    #[test]
+    fn opencode_setup_command_is_global_with_token() {
+        assert_eq!(
+            super::Config::default().opencode_setup_command("T"),
+            " opencode mcp add --global mcpui --url http://127.0.0.1:47821/mcp --header \"Authorization=Bearer T\""
+        );
     }
 }
