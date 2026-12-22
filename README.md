@@ -13,6 +13,8 @@ inference router and no HUD).
 <img src="docs/screenshots/menu.png" width="310" alt="The MCPUI menu in the menu bar while control is on: Stop with the ⌃⌥⌘S hotkey, both permissions granted, the setup command, recent activity and Quit.">
 
 - MCP over HTTP on `127.0.0.1:47821` only, with a bearer token from the Keychain
+- Claude Code and OpenCode can stay connected in Stop, but every tool call is
+  refused until you press **Run**
 - Tools: screenshot, displays, mouse, keyboard, apps, windows, open, clipboard
 - Pauses the agent while you use the mouse or keyboard, and stops by itself
   after 15 minutes without a tool call
@@ -44,7 +46,8 @@ keyboard, including opening Terminal and running commands.
   did not ask for. MCPUI cannot tell a good instruction from a bad one.
 - **What you control:**
   - Press **Run** only when you need it, and watch what the agent does.
-  - **Stop**, **⌃⌥⌘S** or **Quit** end control at once and close the port.
+  - **Stop**, **⌃⌥⌘S** or **Quit** end control at once. In Stop the port stays
+    open for connections, but no tool works. **Quit** closes the port.
   - Control stops by itself after 15 minutes without a tool call.
   - When you use the mouse or keyboard, agent input pauses for about 3 seconds.
   - The menu shows recent activity, and `activity.log` keeps all of it.

@@ -21,7 +21,11 @@ const INSTRUCTIONS: &str = "MCPUI controls the user's Mac. Take a screenshot fir
 All x/y coordinates are pixels in the screenshot image of the given display \
 (default: the main display); they are mapped to the screen for you. \
 If a call says the user is active, the user is using the mouse or keyboard: wait and retry. \
-The user can stop control at any time.";
+The user can stop control at any time. \
+If a call says control is stopped, do not retry: ask the user to press Run in the MCPUI menu.";
+
+const STOPPED: &str =
+    "control is stopped by the user; ask them to press Run in the MCPUI menu-bar app";
 
 #[derive(Clone)]
 pub struct Tools {
@@ -150,25 +154,32 @@ impl Tools {
         Self { state, desktop }
     }
 
-    /// Run a desktop call on a blocking thread.
+    /// Run a desktop call on a blocking thread. Connections stay open in Stop, so
+    /// this checks again: no call starts, and no result is returned, after Stop.
     async fn run<T: Send + 'static>(
         &self,
         f: impl FnOnce(&dyn Desktop) -> anyhow::Result<T> + Send + 'static,
     ) -> Result<anyhow::Result<T>, ErrorData> {
-        let desktop = self.desktop.clone();
-        tokio::task::spawn_blocking(move || f(desktop.as_ref()))
-            .await
-            .map_err(|e| ErrorData::internal_error(e.to_string(), None))
+        let (state, desktop) = (self.state.clone(), self.desktop.clone());
+        tokio::task::spawn_blocking(move || {
+            anyhow::ensure!(state.enabled(), STOPPED);
+            let result = f(desktop.as_ref());
+            anyhow::ensure!(state.enabled(), STOPPED);
+            result
+        })
+        .await
+        .map_err(|e| ErrorData::internal_error(e.to_string(), None))
     }
 
     /// Common start of every tool: record the call, refuse if stopped, and for
     /// input tools refuse while the user is using the mouse or keyboard.
     fn begin(&self, what: String, input: bool) -> Option<ToolResult> {
         self.state.touch();
-        self.state.activity.record(what);
         if !self.state.enabled() {
-            return Some(fail("control is stopped by the user"));
+            self.state.activity.record(format!("refused: {what}"));
+            return Some(fail(STOPPED));
         }
+        self.state.activity.record(what);
         if input && let Some(rem) = self.state.user_active_remaining() {
             return Some(fail(format!(
                 "user is active (using mouse/keyboard); retry in {}s",
@@ -486,7 +497,26 @@ impl ServerHandler for Tools {
 
 #[cfg(test)]
 mod tests {
-    use super::log_target;
+    use super::*;
+    use crate::activity::Activity;
+    use crate::fake::FakeDesktop;
+
+    #[tokio::test]
+    async fn stop_during_a_call_drops_its_result() {
+        let state = Arc::new(AppState::new(Activity::new(None)));
+        state.set_enabled(true);
+        let tools = Tools::new(state.clone(), Arc::new(FakeDesktop::default()));
+        let s = state.clone();
+        let r = tools.run(move |_| {
+            s.set_enabled(false);
+            Ok("screen contents")
+        });
+        assert_eq!(r.await.unwrap().unwrap_err().to_string(), STOPPED);
+
+        // A call that passed `begin` just before Stop never reaches the desktop.
+        let r = tools.run(|_| -> anyhow::Result<()> { panic!("ran after stop") });
+        assert_eq!(r.await.unwrap().unwrap_err().to_string(), STOPPED);
+    }
 
     #[test]
     fn log_target_keeps_only_scheme_and_host_of_urls() {

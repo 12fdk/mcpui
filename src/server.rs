@@ -1,5 +1,6 @@
 //! The MCP server: Streamable HTTP on 127.0.0.1 only, behind a bearer token.
-//! `Server::start` binds the port (Run); `Server::stop` closes it and every session (Stop).
+//! `Server::start` binds the port (app launch); `Server::stop` closes it and every
+//! connection (Quit, Reset token). Run/Stop is `AppState::enabled`, checked in `tools`.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -63,6 +64,9 @@ impl Server {
         // Claude Code sends none, browsers always do.
         let config = StreamableHttpServerConfig::default()
             .with_cancellation_token(cancel.child_token())
+            // No sessions: they expire after 5 idle minutes, and a client may wait
+            // in Stop for hours. The tools keep no per-session state.
+            .with_legacy_session_mode(false)
             .enforce_origin_validation();
         let mcp = StreamableHttpService::new(
             move || Ok(Tools::new(state.clone(), desktop.clone())),
